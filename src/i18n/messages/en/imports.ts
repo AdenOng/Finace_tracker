@@ -464,6 +464,9 @@ const imports = {
       "A bill for this statement date is already recorded under Cash flow.",
     paidFrom: "Paid from",
     chooseBank: "Choose a bank account",
+    otherCurrency: message<[statement: string, card: string]>(
+      "This statement is in {0} and the card is in {1}, so enter the amount due in {1}.",
+    ),
     incomplete:
       "Check the dates, the amount and the bank account. The due date must be after the statement date.",
   },
@@ -495,7 +498,7 @@ const imports = {
     autoSyncHint: "Turn this off to sync only when you press Sync now.",
     autoSave: "Save reports without asking",
     autoSaveHint:
-      "Only when there are no warnings and nothing looks like a duplicate. Otherwise the report waits for your review.",
+      "Only when there is nothing to check: no warnings, no possible duplicates and an account number that matches. If this account has no last four digits yet, the first report waits for you.",
     daily: "Every day",
     byHand: "Only when you sync",
     syncNow: "Sync now",

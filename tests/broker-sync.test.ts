@@ -30,6 +30,7 @@ const { claimSync, runSync, syncDueConnections } =
 
 /** Synthetic report in the layout IBKR documents for Activity Flex Queries. */
 const report = ({
+  account = "U0000001",
   from = "20260901",
   to = "20260930",
   generated = "20261001;070000",
@@ -55,7 +56,7 @@ const report = ({
 } = {}) => `<?xml version="1.0" encoding="UTF-8"?>
 <FlexQueryResponse queryName="finfolio" type="AF">
 <FlexStatements count="1">
-<FlexStatement accountId="U0000001" fromDate="${from}" toDate="${to}" period="Last30CalendarDays" whenGenerated="${generated}">
+<FlexStatement accountId="${account}" fromDate="${from}" toDate="${to}" period="Last30CalendarDays" whenGenerated="${generated}">
   <OpenPositions>${positions}</OpenPositions>${sections}
   <Trades>${trades}</Trades>
   <CashTransactions>${cash}</CashTransactions>
@@ -162,6 +163,52 @@ describe("Flex reports", () => {
     expect(partial.cashBalances).toEqual([]);
     expect(partial.investmentTransactions).toHaveLength(5);
     expect(partial.warnings).toHaveLength(1);
+  });
+
+  test("holdings that cannot all be read are left out, never half of them", () => {
+    const usd = '<CashReportCurrency currency="USD" endingCash="998.5" />';
+    const total = (cash: string) =>
+      `<CashReportCurrency currency="BASE_SUMMARY" endingCash="${cash}" />`;
+    const partial: Parameters<typeof report>[0][] = [
+      { positions: '<OpenPosition currency="USD" symbol="ACME" />' },
+      {
+        positions:
+          '<OpenPosition currency="USD" symbol="ACME" position="10" /><OpenPosition symbol="BETA" position="1" />',
+      },
+      {
+        sections: `<CashReport>${usd}<CashReportCurrency currency="SGD" /></CashReport>`,
+      },
+      // Only a converted total: which currencies it is made of is unknown.
+      { sections: `<CashReport>${total("1300")}</CashReport>` },
+    ];
+    for (const parts of partial) {
+      const out = readFlexReport(report(parts));
+      expect([out.positions, out.cashBalances]).toEqual([[], []]);
+      expect(out.warnings).toHaveLength(1);
+      expect(out.warnings[0]).toMatch(/could not be read/);
+      expect(out.investmentTransactions).toHaveLength(5);
+    }
+    // Nothing held is not the same as something unreadable.
+    const closed = '<OpenPosition currency="USD" symbol="ACME" position="0" />';
+    const cash = `<CashReport>${total("998.5")}${usd}</CashReport>`;
+    const fine = readFlexReport(report({ positions: closed, sections: cash }));
+    expect(fine.warnings).toEqual([]);
+    expect(fine.cashBalances).toHaveLength(1);
+  });
+
+  test("activity that cannot be read is counted", () => {
+    const out = readFlexReport(
+      report({
+        trades: `<Trade currency="USD" symbol="ACME" tradeID="1" buySell="BUY" quantity="1" netCash="-1" />
+          <Trade currency="USD" symbol="ACME" tradeID="2" tradeDate="20260903" buySell="BUY" quantity="1" />`,
+        cash: `<CashTransaction currency="USD" dateTime="20260903" type="Dividends" />
+          <CashTransaction currency="USD" dateTime="20260903" amount="0" type="Dividends" />`,
+      }),
+    );
+    expect(out.investmentTransactions).toEqual([]);
+    expect(out.warnings).toHaveLength(1);
+    expect(out.warnings[0]).toMatch(/^3 lines of activity/);
+    expect(out.positions).toHaveLength(2);
   });
 
   test("splits, mergers, transfers and cancelled trades never look like purchases", () => {
@@ -311,6 +358,7 @@ describe("broker connections", () => {
     ({ id: accountId } = await alice.accounts.create({
       ...broker,
       currency: "USD",
+      last4: "0001",
     }));
     ({ id } = await brokers.save({ ...settings, accountId, token: TOKEN }));
   });
@@ -438,6 +486,242 @@ describe("broker connections", () => {
       "Interactive Brokers 2026-10-01",
       "needs_review",
     ]);
+  });
+
+  const open = async () => {
+    const waiting = (await imports.list()).filter(
+      (j) => j.status === "needs_review",
+    );
+    return Promise.all(waiting.map((j) => imports.get({ id: j.id })));
+  };
+  const trades = (rows: Awaited<ReturnType<typeof open>>[number]["rows"]) =>
+    rows.flatMap((r) =>
+      r.kind === "investment_transaction"
+        ? [[r.data.reference, r.data.amount, r.matchStatus, r.decision]]
+        : [],
+    );
+  const saved = async () =>
+    (await db.select().from(schema.investmentTransaction))
+      .map((t) => t.reference)
+      .sort();
+  const bought = (amount = "-1001") =>
+    `<Trade currency="USD" assetCategory="STK" symbol="ACME" tradeID="501" tradeDate="20260903" buySell="BUY" quantity="10" tradePrice="100" netCash="${amount}" />`;
+  const paid = (amount = "5") =>
+    `<CashTransaction currency="USD" symbol="ACME" dateTime="20260915" amount="${amount}" type="Dividends" transactionID="601" />`;
+
+  test("decisions and corrections made in a review carry over to later reports", async () => {
+    const day = (to: string, parts: Parameters<typeof report>[0] = {}) =>
+      report({ to, trades: bought(), cash: paid(), ...parts });
+    await sync(day("20260930"));
+    const [first] = await open();
+    const rowOf = (reference: string) =>
+      first!.rows.find(
+        (r) =>
+          r.data && "reference" in r.data && r.data.reference === reference,
+      )!.id;
+    await imports.updateRows({
+      jobId: first!.id,
+      ids: [rowOf("501")],
+      decision: "skip",
+    });
+    await imports.updateRows({
+      jobId: first!.id,
+      ids: [rowOf("601")],
+      patch: { amount: "4.5" },
+    });
+    await sync(day("20261001"));
+    let reviews = await open();
+    expect(reviews.map((r) => trades(r.rows))).toEqual([
+      [
+        ["501", "-1001", "new", "skip"],
+        ["601", "4.5", "new", "accept"],
+      ],
+    ]);
+    // Once saved, neither the skipped trade nor the corrected dividend comes up again.
+    await imports.commit({ jobId: reviews[0]!.id, asOf: "2026-10-01" });
+    await brokers.save({ ...settings, accountId, autoSave: true });
+    await sync(day("20261002"));
+    expect(await open()).toEqual([]);
+    expect(await saved()).toEqual(["601"]);
+    const [dividend] = await db.select().from(schema.investmentTransaction);
+    expect(Number(dividend!.amount)).toBe(4.5);
+    // The broker corrects the trade itself: that is a new question.
+    await sync(day("20261003", { trades: bought("-1011") }));
+    reviews = await open();
+    expect(reviews.map((r) => trades(r.rows))).toEqual([
+      [
+        ["501", "-1011", "new", "accept"],
+        ["601", "5", "possible_duplicate", "skip"],
+      ],
+    ]);
+    expect(await saved()).toEqual(["601"]);
+    // It keeps waiting for an answer, however many reports repeat it.
+    await sync(day("20261004", { trades: bought("-1011") }));
+    expect(await open()).toHaveLength(1);
+    expect(await saved()).toEqual(["601"]);
+  });
+
+  test("a skipped holding and a removed record stay out of later reports", async () => {
+    await sync(report({ trades: bought(), cash: paid() }));
+    const [first] = await open();
+    const option = first!.rows.find(
+      (r) => r.kind === "position" && r.data.assetClass === "option",
+    )!;
+    await imports.updateRows({
+      jobId: first!.id,
+      ids: [option.id],
+      decision: "skip",
+    });
+    await imports.commit({ jobId: first!.id, asOf: "2026-09-30" });
+    const trade = first!.rows.find(
+      (r) => r.kind === "investment_transaction" && r.data.type === "buy",
+    )!;
+    const preview = await imports.lineRemovalPreview({
+      jobId: first!.id,
+      rowId: trade.id,
+    });
+    await imports.removeLine({
+      jobId: first!.id,
+      rowId: trade.id,
+      version: preview.version,
+    });
+    await brokers.save({ ...settings, accountId, autoSave: true });
+    for (const to of ["20261001", "20261002"])
+      await sync(report({ to, trades: bought(), cash: paid() }));
+    expect((await jobs()).map(([, status]) => status)).toEqual([
+      "completed",
+      "completed",
+      "completed",
+    ]);
+    expect(await saved()).toEqual(["601"]);
+    // One holding in each of the three entries.
+    expect(await db.$count(schema.position)).toBe(3);
+  });
+
+  test("a report that cannot be saved as it is waits for its owner", async () => {
+    await alice.portfolio.recordSnapshot({
+      accountId,
+      asOf: "2026-08-31",
+      positions: [
+        {
+          symbol: "ACME",
+          exchange: "XNAS",
+          name: "Acme",
+          assetClass: "stock",
+          currency: "SGD",
+          quantity: "10",
+          averageCost: null,
+          price: "1",
+          value: null,
+        },
+      ],
+      cash: [],
+    });
+    await brokers.save({ ...settings, accountId, autoSave: true });
+    expect(await sync(report())).toMatchObject({ lastError: null });
+    expect(await open()).toHaveLength(1);
+    expect(await saved()).toEqual([]);
+  });
+
+  test("an unreviewed report stays until a later one offers everything it does", async () => {
+    await sync(report({ trades: bought(), cash: paid() }));
+    // The same period without the trade, and a later one whose holdings cannot be read.
+    await sync(report({ to: "20261001", trades: "", cash: paid() }));
+    await sync(
+      report({
+        to: "20261002",
+        trades: bought(),
+        cash: paid(),
+        positions: '<OpenPosition currency="USD" symbol="ACME" />',
+      }),
+    );
+    expect((await jobs()).map(([name]) => name)).toEqual([
+      "Interactive Brokers 2026-10-02",
+      "Interactive Brokers 2026-10-01",
+      "Interactive Brokers 2026-09-30",
+    ]);
+    await sync(
+      report({ to: "20261003", trades: bought("-1011"), cash: paid() }),
+    );
+    expect((await jobs()).map(([name]) => name)).toEqual([
+      "Interactive Brokers 2026-10-03",
+    ]);
+  });
+
+  test("a report is only accepted for the account it was connected to", async () => {
+    const wrong = await sync(report({ account: "U0009999" }));
+    expect(wrong).toMatchObject({ needsAttention: true, lastSyncedAt: null });
+    expect(wrong.lastError).toMatch(/9999.*0001/);
+    expect(await jobs()).toEqual([]);
+
+    // Without digits to compare, the first report waits for its owner and then sets the example.
+    await db
+      .update(schema.financialAccount)
+      .set({ last4: null })
+      .where(eq(schema.financialAccount.id, accountId));
+    await brokers.save({ ...settings, accountId, autoSave: true });
+    await sync(report());
+    const [first] = await open();
+    expect(first!.summary!.warnings.join()).toContain("0001");
+    await imports.commit({ jobId: first!.id, asOf: "2026-09-30" });
+    await sync(report({ to: "20261001" }));
+    expect((await jobs())[0]).toEqual([
+      "Interactive Brokers 2026-10-01",
+      "completed",
+    ]);
+    expect(
+      await sync(report({ account: "U0009999", to: "20261002" })),
+    ).toMatchObject({ needsAttention: true });
+    expect(await jobs()).toHaveLength(2);
+  });
+
+  test("a corrected balance replaces only what the sync itself saved", async () => {
+    await brokers.save({ ...settings, accountId, autoSave: true });
+    const usd = (cash: string) =>
+      report({
+        sections: `<CashReport><CashReportCurrency currency="USD" endingCash="${cash}" /></CashReport>`,
+      });
+    const cash = async () =>
+      (await db.select().from(schema.cashBalance)).map((b) => Number(b.amount));
+    await sync(usd("100"));
+    await sync(usd("120"));
+    expect(await cash()).toEqual([120]);
+    expect(await open()).toEqual([]);
+    // Adjusted by hand since: the next correction asks first.
+    await db
+      .update(schema.accountSnapshot)
+      .set({ updatedAt: new Date(Date.now() + 60_000) })
+      .where(eq(schema.accountSnapshot.accountId, accountId));
+    await sync(usd("130"));
+    expect(await cash()).toEqual([120]);
+    expect(await open()).toHaveLength(1);
+  });
+
+  test("a report nobody would review still says what could not be read", async () => {
+    const broken = report({
+      trades: "",
+      cash: "",
+      positions: '<OpenPosition currency="USD" symbol="ACME" />',
+    });
+    const row = await sync(broken);
+    expect(row.lastError).toMatch(/Holdings and cash are not updated/);
+    expect(row.needsAttention).toBe(false);
+    expect(await jobs()).toEqual([]);
+  });
+
+  test("changes made while a report is being fetched count", async () => {
+    const during = async (change: () => Promise<unknown>) => {
+      expect(await claimSync(database, scope, id)).toBe(true);
+      await runSync(database, scope, id, async () => {
+        await change();
+        return report();
+      });
+    };
+    await during(() => brokers.save({ ...settings, accountId, queryId: "43" }));
+    expect((await brokers.list())[0]!.lastError).toMatch(/query was changed/);
+    expect(await jobs()).toEqual([]);
+    await during(() => brokers.remove({ id }));
+    expect(await jobs()).toEqual([]);
   });
 
   test("failures are shown, and only lasting ones pause the daily sync", async () => {

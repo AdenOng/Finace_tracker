@@ -12,6 +12,8 @@ import { childOf, parseXml, type XmlNode } from "./xml";
 export class FlexReportError extends Error {}
 
 type Attributes = Record<string, string>;
+/** Called for a line that says something, but not everything that is needed to record it. */
+type Unreadable = () => void;
 
 /** IBKR's exchange names as the MICs the rest of the app uses. */
 const EXCHANGES: Record<string, string> = {
@@ -67,6 +69,9 @@ const textOf = (value: string | undefined) =>
 const first = (row: Attributes, ...names: string[]) =>
   names.map((name) => row[name]).find((v) => v?.trim());
 
+const isCurrency = (value: string | undefined) =>
+  /^[A-Z]{3}$/.test(value ?? "");
+
 /** Options and futures are quoted per unit but held per contract. */
 const multiplierOf = (row: Attributes) => {
   const value = decimalOf(row.multiplier);
@@ -92,7 +97,10 @@ function assetClassOf(row: Attributes): AssetClass {
   }
 }
 
-function readPositions(rows: Attributes[]): ExtractedPosition[] {
+function readPositions(
+  rows: Attributes[],
+  unreadable: Unreadable,
+): ExtractedPosition[] {
   const summary = rows.filter((r) => r.levelOfDetail !== "LOT");
   if (rows.length > 0 && summary.length === 0)
     throw new FlexReportError(
@@ -101,7 +109,11 @@ function readPositions(rows: Attributes[]): ExtractedPosition[] {
   return summary.flatMap((row) => {
     const quantity = decimalOf(row.position);
     const symbol = textOf(row.symbol);
-    if (!quantity || quantity.isZero() || !symbol) return [];
+    if (quantity?.isZero()) return [];
+    if (!quantity || !symbol || !isCurrency(row.currency)) {
+      unreadable();
+      return [];
+    }
     const per = multiplierOf(row);
     const cost = decimalOf(row.costBasisPrice);
     return [
@@ -114,9 +126,29 @@ function readPositions(rows: Attributes[]): ExtractedPosition[] {
         averageCost: cost?.gt(0) ? cost.times(per).toNumber() : null,
         marketPrice: numberOf(decimalOf(row.markPrice)?.times(per) ?? null),
         marketValue: numberOf(decimalOf(row.positionValue)),
-        currency: row.currency ?? "",
+        currency: row.currency!,
       },
     ];
+  });
+}
+
+/** The cash in each currency, zeros included. */
+function readBalances(rows: Attributes[], unreadable: Unreadable) {
+  // BASE_SUMMARY repeats every currency converted into the base one.
+  const isTotal = (row: Attributes) =>
+    row.currency === "BASE_SUMMARY" || row.levelOfDetail === "BaseCurrency";
+  const listed = rows.filter((row) => !isTotal(row));
+  const total = rows.find(isTotal);
+  if (!listed.length && total && !decimalOf(total.endingCash)?.isZero())
+    unreadable();
+  return listed.flatMap((row) => {
+    const amount = decimalOf(row.endingCash);
+    if (amount && isCurrency(row.currency))
+      return [
+        { currency: row.currency!, amount: amount.toNumber(), bucket: null },
+      ];
+    unreadable();
+    return [];
   });
 }
 
@@ -138,7 +170,7 @@ const activity = (
   ...values,
 });
 
-function readTrades(rows: Attributes[]) {
+function readTrades(rows: Attributes[], unreadable: Unreadable) {
   const executions = rows.filter((r) => r.levelOfDetail === "EXECUTION");
   // Without executions the orders carry the same totals; other levels only repeat them.
   const list = executions.length
@@ -146,18 +178,25 @@ function readTrades(rows: Attributes[]) {
     : rows.filter((r) => !r.levelOfDetail || r.levelOfDetail === "ORDER");
   return list.flatMap((row) => {
     const date = dateOf(first(row, "tradeDate", "dateTime"));
-    if (!date) return [];
     const charges = (decimalOf(row.ibCommission) ?? new Decimal(0)).plus(
       decimalOf(row.taxes) ?? 0,
     );
     const net =
-      decimalOf(row.netCash) ??
-      decimalOf(row.proceeds)?.plus(charges) ??
-      new Decimal(0);
+      decimalOf(row.netCash) ?? decimalOf(row.proceeds)?.plus(charges);
+    const conversion = row.assetCategory === "CASH";
+    if (
+      !date ||
+      !net ||
+      !isCurrency(row.currency) ||
+      (!conversion && (!textOf(row.symbol) || !decimalOf(row.quantity)))
+    ) {
+      unreadable();
+      return [];
+    }
     const reference = textOf(row.tradeID) || textOf(row.transactionID) || null;
     const settleDate = dateOf(row.settleDateTarget);
     // A currency conversion moves cash between two balances; it is not a holding.
-    if (row.assetCategory === "CASH")
+    if (conversion)
       return [
         activity(row, date, {
           type: "fx",
@@ -211,12 +250,16 @@ function cashType(
   return "other";
 }
 
-function readCash(rows: Attributes[]) {
+function readCash(rows: Attributes[], unreadable: Unreadable) {
   return rows.flatMap((row) => {
     if (row.levelOfDetail && row.levelOfDetail !== "DETAIL") return [];
     const date = dateOf(first(row, "dateTime", "settleDate", "reportDate"));
     const amount = decimalOf(row.amount);
-    if (!date || !amount || amount.isZero()) return [];
+    if (amount?.isZero()) return [];
+    if (!date || !amount || !isCurrency(row.currency)) {
+      unreadable();
+      return [];
+    }
     return [
       activity(row, date, {
         type: cashType(row.type ?? "", amount),
@@ -229,12 +272,17 @@ function readCash(rows: Attributes[]) {
   });
 }
 
-function readTransfers(rows: Attributes[]) {
+function readTransfers(rows: Attributes[], unreadable: Unreadable) {
   return rows.flatMap((row) => {
     const date = dateOf(first(row, "dateTime", "date", "reportDate"));
-    const cash = decimalOf(row.cashTransfer) ?? new Decimal(0);
+    const moved = decimalOf(row.cashTransfer);
+    const cash = moved ?? new Decimal(0);
     const quantity = decimalOf(row.quantity);
-    if (!date || (cash.isZero() && !quantity?.abs().gt(0))) return [];
+    if (!date || (!moved && !quantity) || !isCurrency(row.currency)) {
+      unreadable();
+      return [];
+    }
+    if (cash.isZero() && (quantity ?? cash).isZero()) return [];
     const out =
       row.direction?.toUpperCase() === "OUT" ||
       cash.isNegative() ||
@@ -250,11 +298,14 @@ function readTransfers(rows: Attributes[]) {
   });
 }
 
-function readCorporateActions(rows: Attributes[]) {
+function readCorporateActions(rows: Attributes[], unreadable: Unreadable) {
   return rows.flatMap((row) => {
     if (row.levelOfDetail && row.levelOfDetail !== "DETAIL") return [];
     const date = dateOf(first(row, "dateTime", "reportDate"));
-    if (!date) return [];
+    if (!date || !isCurrency(row.currency)) {
+      unreadable();
+      return [];
+    }
     return [
       activity(row, date, {
         // Forward and reverse splits; mergers, spin-offs and the rest are too varied to label.
@@ -302,27 +353,45 @@ export function readFlexReport(xml: string): StatementExtraction {
       "The report does not say which date it covers. Set the query's date format to yyyyMMdd.",
     );
 
-  const positions = section("OpenPositions");
-  const cash = section("CashReport");
-  const balances = (cash ?? []).flatMap((row) => {
-    const amount = decimalOf(row.endingCash);
-    // BASE_SUMMARY repeats every currency converted into the base one.
-    return amount && /^[A-Z]{3}$/.test(row.currency ?? "")
-      ? [{ currency: row.currency!, amount: amount.toNumber(), bucket: null }]
-      : [];
-  });
+  const openPositions = section("OpenPositions");
+  const cashReport = section("CashReport");
+  const count = () => {
+    let lines = 0;
+    return { add: () => void lines++, total: () => lines };
+  };
+  const badHoldings = count();
+  const badActivity = count();
+  const positions = readPositions(openPositions ?? [], badHoldings.add);
+  const balances = readBalances(cashReport ?? [], badHoldings.add);
   const held = balances.filter((b) => b.amount !== 0);
+  const investmentTransactions = [
+    ...readTrades(section("Trades") ?? [], badActivity.add),
+    ...readCash(section("CashTransactions") ?? [], badActivity.add),
+    ...readTransfers(section("Transfers") ?? [], badActivity.add),
+    ...readCorporateActions(section("CorporateActions") ?? [], badActivity.add),
+  ].sort((a, b) => a.tradeDate.localeCompare(b.tradeDate));
+
+  const fields =
+    "Edit the query and select every field in each section, or upload a statement for these dates.";
   const warnings: string[] = [];
-  if (!positions)
+  if (!openPositions)
     warnings.push(
-      "The query has no Open Positions section, so holdings are not updated.",
+      "The query has no Open Positions section, so holdings and cash are not updated.",
     );
-  if (!cash)
+  if (!cashReport)
     warnings.push(
-      "The query has no Cash Report section, so cash balances are not updated.",
+      "The query has no Cash Report section, so holdings and cash are not updated.",
     );
-  // Holdings without cash (or the reverse) would save an entry that understates the account.
-  const complete = !!positions && !!cash;
+  if (badHoldings.total())
+    warnings.push(
+      `Holdings and cash are not updated, because ${badHoldings.total()} of their lines could not be read. ${fields}`,
+    );
+  if (badActivity.total())
+    warnings.push(
+      `${badActivity.total()} lines of activity could not be read and were left out. ${fields}`,
+    );
+  // An entry stands for everything the account held, so a part of it is never offered.
+  const complete = !!openPositions && !!cashReport && !badHoldings.total();
   return {
     documentType: "brokerage_statement",
     institutionName: "Interactive Brokers",
@@ -337,14 +406,9 @@ export function readFlexReport(xml: string): StatementExtraction {
     closingBalanceDirection: null,
     paymentDueDate: null,
     transactions: [],
-    positions: complete ? readPositions(positions) : [],
+    positions: complete ? positions : [],
     cashBalances: complete ? (held.length ? held : balances.slice(0, 1)) : [],
-    investmentTransactions: [
-      ...readTrades(section("Trades") ?? []),
-      ...readCash(section("CashTransactions") ?? []),
-      ...readTransfers(section("Transfers") ?? []),
-      ...readCorporateActions(section("CorporateActions") ?? []),
-    ].sort((a, b) => a.tradeDate.localeCompare(b.tradeDate)),
+    investmentTransactions,
     warnings,
   };
 }

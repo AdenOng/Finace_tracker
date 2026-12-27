@@ -99,7 +99,7 @@ export function tradedListing(
 
 /** Write every accepted staged row into the account atomically. */
 export async function commitImportJob(
-  db: Database,
+  db: Pick<Database, "transaction">,
   scope: AccessScope,
   input: {
     jobId: string;

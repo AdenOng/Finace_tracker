@@ -407,6 +407,9 @@ const imports: Translation<typeof en> = {
     alreadyRecorded: "“现金流”中已有该对账单日期的账单。",
     paidFrom: "还款银行账户",
     chooseBank: "选择银行账户",
+    otherCurrency: message<[statement: string, card: string]>(
+      "这份对账单以 {0} 计价，而该信用卡以 {1} 计价，请填写以 {1} 计算的应还金额。",
+    ),
     incomplete: "请检查日期、金额和银行账户。到期还款日必须晚于对账单日期。",
   },
   brokers: {
@@ -436,7 +439,7 @@ const imports: Translation<typeof en> = {
     autoSyncHint: "关闭后，只在你点击“立即同步”时同步。",
     autoSave: "直接保存报告，无需确认",
     autoSaveHint:
-      "仅在没有警告且没有疑似重复的记录时直接保存，否则报告会等待你审核。",
+      "仅在无需核对时直接保存：没有警告、没有疑似重复的记录，且账户尾号一致。如果该账户尚未填写尾号，第一份报告会等待你审核。",
     daily: "每天同步",
     byHand: "仅手动同步",
     syncNow: "立即同步",

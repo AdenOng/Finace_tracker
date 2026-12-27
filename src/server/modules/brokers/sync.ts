@@ -1,7 +1,19 @@
 import "server-only";
 
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import type { Database } from "~/server/db";
 import {
@@ -10,13 +22,19 @@ import {
   document,
   extractionJob,
   financialAccount,
-  stagedRow,
 } from "~/server/db/schema";
 import { type AccessScope, resolveAccessScope } from "~/server/lib/access";
 import { decryptSecret } from "~/server/lib/secrets";
 import { commitImportJob } from "~/server/modules/imports/commit";
+import type { StatementExtraction } from "~/server/modules/extraction/schemas";
 import { stageExtraction } from "~/server/modules/imports/stage";
 import { sha256 } from "~/server/modules/imports/storage";
+import {
+  keepDecisions,
+  replaces,
+  sameHoldings,
+  withLines,
+} from "./earlier-reviews";
 import { FlexReportError, readFlexReport } from "./flex";
 import { fetchFlexReport, FlexServiceError } from "./flex-client";
 
@@ -86,7 +104,8 @@ export async function claimSync(
 }
 
 /**
- * Fetches one report and stages it for review, like an uploaded statement. Call after `claimSync`.
+ * Fetches one report and stages it for review, like an uploaded statement, or saves it if the
+ * owner asked for that and nothing is left to decide. Call after `claimSync`.
  * Failures are recorded on the connection for the owner instead of being thrown.
  */
 export async function runSync(
@@ -108,8 +127,7 @@ export async function runSync(
       token,
       queryId: connection.queryId,
     });
-    const jobId = await stageReport(db, scope, connection, xml);
-    if (jobId && connection.autoSave) await saveUndisputed(db, scope, jobId);
+    await importReport(db, scope, connection, xml);
     await db
       .update(brokerConnection)
       .set({
@@ -128,27 +146,31 @@ export async function runSync(
   }
 }
 
-/** Stages a report as an import waiting for review. Null when it says nothing new. */
-async function stageReport(
+/** Stages a report as an import, unless it says nothing new. */
+async function importReport(
   db: Database,
   scope: AccessScope,
-  connection: typeof brokerConnection.$inferSelect,
+  fetched: Pick<
+    typeof brokerConnection.$inferSelect,
+    "id" | "accountId" | "queryId"
+  >,
   xml: string,
 ) {
   const report = readFlexReport(xml);
   const asOf = report.periodEnd!;
-  return db.transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     const [account] = await tx
       .select({
         id: financialAccount.id,
         type: financialAccount.type,
         currency: financialAccount.currency,
         institutionId: financialAccount.institutionId,
+        last4: financialAccount.last4,
       })
       .from(financialAccount)
       .where(
         and(
-          eq(financialAccount.id, connection.accountId),
+          eq(financialAccount.id, fetched.accountId),
           eq(financialAccount.ownerId, scope.userId),
           isNull(financialAccount.archivedAt),
         ),
@@ -156,6 +178,69 @@ async function stageReport(
       .for("update");
     if (!account)
       throw new FlexServiceError("The account was archived or removed.", true);
+    // Fetching can take minutes. What the owner changed meanwhile counts, up to the moment of
+    // saving, so the connection stays locked until then.
+    const [connection] = await tx
+      .select()
+      .from(brokerConnection)
+      .where(
+        and(
+          eq(brokerConnection.id, fetched.id),
+          eq(brokerConnection.ownerId, scope.userId),
+        ),
+      )
+      .for("update");
+    if (!connection) return;
+    if (connection.queryId !== fetched.queryId)
+      throw new FlexServiceError(
+        "The query was changed while its report was being fetched. Sync again.",
+      );
+
+    // An import that is being saved right now is locked, and left alone.
+    const open = await tx
+      .select({ id: extractionJob.id, documentId: extractionJob.documentId })
+      .from(extractionJob)
+      .innerJoin(document, eq(document.id, extractionJob.documentId))
+      .where(
+        and(
+          eq(document.brokerConnectionId, connection.id),
+          eq(extractionJob.status, "needs_review"),
+        ),
+      )
+      .for("update", { of: extractionJob, skipLocked: true });
+    const earlier = await withLines(
+      tx,
+      (
+        await tx
+          .select({
+            id: extractionJob.id,
+            status: extractionJob.status,
+            result: extractionJob.result,
+            periodEnd: document.periodEnd,
+          })
+          .from(extractionJob)
+          .innerJoin(document, eq(document.id, extractionJob.documentId))
+          .where(
+            and(
+              eq(document.brokerConnectionId, connection.id),
+              inArray(extractionJob.status, ["needs_review", "completed"]),
+              or(
+                eq(extractionJob.status, "needs_review"),
+                report.periodStart
+                  ? gte(document.periodEnd, report.periodStart)
+                  : undefined,
+              ),
+            ),
+          )
+          .orderBy(desc(document.createdAt), desc(document.id))
+      ).map(({ status, result, ...job }) => ({
+        ...job,
+        open: status === "needs_review",
+        report: result as StatementExtraction,
+      })),
+    );
+
+    const unconfirmed = await checkAccount(tx, connection.id, account, report);
     const hash = sha256(new TextEncoder().encode(xml));
     const [doc] = await tx
       .insert(document)
@@ -177,7 +262,7 @@ async function stageReport(
       })
       .onConflictDoNothing()
       .returning({ id: document.id });
-    if (!doc) return null;
+    if (!doc) return;
     const [job] = await tx
       .insert(extractionJob)
       .values({
@@ -188,125 +273,131 @@ async function stageReport(
         finishedAt: new Date(),
       })
       .returning({ id: extractionJob.id });
-    const staged = await stageExtraction(tx, scope, job!.id, account, report);
+    const jobId = job!.id;
+    const staged = await stageExtraction(tx, scope, jobId, account, report);
+    const notes = [...(unconfirmed ? [unconfirmed] : []), ...staged.notes];
     await tx
       .update(extractionJob)
-      .set({ result: { ...report, stagingNotes: staged.notes } })
-      .where(eq(extractionJob.id, job!.id));
+      .set({ result: { ...report, stagingNotes: notes } })
+      .where(eq(extractionJob.id, jobId));
 
-    const rows = await tx
-      .select({ kind: stagedRow.kind, matchStatus: stagedRow.matchStatus })
-      .from(stagedRow)
-      .where(eq(stagedRow.jobId, job!.id));
-    const news = rows.some(
-      (r) =>
-        r.kind === "investment_transaction" && r.matchStatus !== "duplicate",
+    const [current] = await withLines(tx, [
+      { id: jobId, open: true, periodEnd: asOf, report },
+    ]);
+    const { lines } = current!;
+    const changed = await keepDecisions(tx, lines, earlier);
+
+    const news = lines.some(
+      (line) =>
+        line.kind === "investment_transaction" &&
+        line.matchStatus !== "duplicate" &&
+        line.decision !== "skip",
     );
-    const [recorded] = await tx
-      .select({ id: accountSnapshot.id })
-      .from(accountSnapshot)
-      .where(
-        and(
-          eq(accountSnapshot.accountId, account.id),
-          eq(accountSnapshot.asOf, asOf),
-          eq(accountSnapshot.source, "statement"),
-        ),
-      )
-      .limit(1);
-    const holdings = rows.some((r) => r.kind !== "investment_transaction");
-    if (!news && (recorded || !holdings)) {
+    const last = earlier.find((e) => !e.open && e.periodEnd === asOf);
+    const holdings = lines.some(
+      (line) => line.kind !== "investment_transaction",
+    );
+    if (!news && (!holdings || (last && sameHoldings(last.report, report)))) {
+      // Nobody will see its warnings in a review, so they are shown on the connection.
+      if (report.warnings.length)
+        throw new FlexServiceError(report.warnings.join(" "));
       // For example on a weekend: the same day again, and nothing traded since.
       await tx.delete(document).where(eq(document.id, doc.id));
-      return null;
+      return;
     }
-    await replaceUnreviewed(tx, connection.id, doc.id, report.periodStart);
-    return job!.id;
+    // One that still has something the new report leaves out has to be reviewed on its own.
+    const covered = open.filter(({ id }) =>
+      earlier.some((e) => e.id === id && replaces(current!, e)),
+    );
+    if (covered.length)
+      await tx.delete(document).where(
+        inArray(
+          document.id,
+          covered.map((e) => e.documentId),
+        ),
+      );
+
+    if (
+      !connection.autoSave ||
+      report.warnings.length ||
+      notes.length ||
+      changed ||
+      lines.some((line) => line.decision === "pending") ||
+      (holdings && (await changedByHand(tx, connection.id, account.id, asOf)))
+    )
+      return;
+    try {
+      await commitImportJob(tx, scope, { jobId, asOf });
+    } catch (error) {
+      // Refused, for example for a listing in another currency: it waits for a review instead.
+      if (!(error instanceof TRPCError)) throw error;
+    }
   });
 }
 
 /**
- * Removes earlier syncs still waiting for review, unless one lists activity from before the new
- * report begins: the new one does not have it, so it has to be reviewed on its own.
+ * Refuses a report about another account than the connected one, which a wrong Query ID would
+ * bring. Without the account's last four digits, the reports the owner has saved show which one is
+ * right. Returns what to check while nothing confirms it yet.
  */
-async function replaceUnreviewed(
-  tx: Pick<Database, "select" | "delete">,
+async function checkAccount(
+  tx: Pick<Database, "selectDistinct">,
   connectionId: string,
-  documentId: string,
-  periodStart: string | null,
+  account: { last4: string | null },
+  report: StatementExtraction,
 ) {
-  // One that is being saved right now is locked, and left alone.
-  const open = await tx
-    .select({ id: extractionJob.id, documentId: extractionJob.documentId })
-    .from(extractionJob)
-    .innerJoin(document, eq(document.id, extractionJob.documentId))
-    .where(
-      and(
-        eq(document.brokerConnectionId, connectionId),
-        ne(document.id, documentId),
-        eq(extractionJob.status, "needs_review"),
-      ),
-    )
-    .for("update", { of: extractionJob, skipLocked: true });
-  if (!open.length) return;
-  const oldest = await tx
-    .select({
-      jobId: stagedRow.jobId,
-      date: sql<string>`min(${stagedRow.data}->>'tradeDate')`,
-    })
-    .from(stagedRow)
-    .where(
-      and(
-        inArray(
-          stagedRow.jobId,
-          open.map((job) => job.id),
-        ),
-        eq(stagedRow.kind, "investment_transaction"),
-        ne(stagedRow.matchStatus, "duplicate"),
-      ),
-    )
-    .groupBy(stagedRow.jobId);
-  const oldestOf = new Map(oldest.map((row) => [row.jobId, row.date]));
-  const covered = open.filter((job) => {
-    const date = oldestOf.get(job.id);
-    return !date || (periodStart !== null && date >= periodStart);
-  });
-  if (covered.length)
-    await tx.delete(document).where(
-      inArray(
-        document.id,
-        covered.map((job) => job.documentId),
-      ),
+  const digits = report.accountLast4;
+  if (!digits)
+    return "The report does not say which account it is for. Check that it is the right one.";
+  const saved = sql<string | null>`${extractionJob.result}->>'accountLast4'`;
+  const known = account.last4
+    ? [account.last4]
+    : (
+        await tx
+          .selectDistinct({ digits: saved })
+          .from(extractionJob)
+          .innerJoin(document, eq(document.id, extractionJob.documentId))
+          .where(
+            and(
+              eq(document.brokerConnectionId, connectionId),
+              eq(extractionJob.status, "completed"),
+            ),
+          )
+      ).flatMap((row) => row.digits ?? []);
+  if (known.includes(digits)) return null;
+  if (known.length)
+    throw new FlexServiceError(
+      `The report is for an account ending in ${digits}, but this one ends in ${known.join(" or ")}. Use the Query ID for this account, or correct the account's last four digits.`,
+      true,
     );
+  return `This is the first report from the account ending in ${digits}. Check that it is the right one before you save.`;
 }
 
-/** Saves a report on the owner's standing instruction, but only when nothing is in doubt. */
-async function saveUndisputed(db: Database, scope: AccessScope, jobId: string) {
-  const [job] = await db
-    .select({ result: extractionJob.result, asOf: document.periodEnd })
-    .from(extractionJob)
-    .innerJoin(document, eq(document.id, extractionJob.documentId))
-    .where(eq(extractionJob.id, jobId));
-  const { warnings, stagingNotes } = job!.result as {
-    warnings: string[];
-    stagingNotes: string[];
-  };
-  const [doubt] = await db
-    .select({ id: stagedRow.id })
-    .from(stagedRow)
+/** Whether the entry a report would replace came from somewhere else, or was edited since. */
+async function changedByHand(
+  tx: Pick<Database, "select">,
+  connectionId: string,
+  accountId: string,
+  asOf: string,
+) {
+  const [entry] = await tx
+    .select({ id: accountSnapshot.id })
+    .from(accountSnapshot)
+    .leftJoin(document, eq(document.id, accountSnapshot.documentId))
     .where(
       and(
-        eq(stagedRow.jobId, jobId),
-        eq(stagedRow.matchStatus, "possible_duplicate"),
+        eq(accountSnapshot.accountId, accountId),
+        eq(accountSnapshot.asOf, asOf),
+        eq(accountSnapshot.source, "statement"),
+        or(
+          isNull(document.brokerConnectionId),
+          ne(document.brokerConnectionId, connectionId),
+          sql`${accountSnapshot.updatedAt} > ${accountSnapshot.createdAt}`,
+        ),
       ),
     )
     .limit(1);
-  if (doubt || warnings.length || stagingNotes.length) return;
-  try {
-    await commitImportJob(db, scope, { jobId, asOf: job!.asOf! });
-  } catch (error) {
-    // Refused, for example for a listing in another currency: it waits for a review instead.
-    if (!(error instanceof TRPCError)) throw error;
-  }
+  return !!entry;
 }
 
 /** Syncs every connection that is due, one at a time to stay well inside the broker's limits. */
