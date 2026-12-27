@@ -28,6 +28,10 @@ balance checks before saving. Spending supports transaction details, edit/delete
 selection and account/category filters. Retrying an unchanged manual save uses the same
 idempotency key. Reconciled records remain protected by the backend.
 
+Under **More**, the app can ask for a fingerprint or the phone's screen lock when it opens, and can
+remind you before card bills and planned payments are due. Reminders are set on the phone and never
+show amounts. See the [mobile guide](mobile/README.md#app-lock).
+
 The app checks `/api/health` before saving a server address. This public endpoint only
 reports whether Finfolio and its database are reachable; authenticated import availability
 checks verify that an eligible AI provider lists the configured model. Actual extraction

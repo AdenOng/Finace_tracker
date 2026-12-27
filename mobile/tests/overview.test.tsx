@@ -11,6 +11,9 @@ import { shiftMonth, today } from "../src/utils/server";
 let hidden = false;
 
 mock.module("react-native", () => ({
+  // Not used here: a module's first mock decides which names later test files can replace.
+  AppState: {},
+  Modal: "modal",
   Pressable: "pressable",
   Text: "text",
   View: "view",

@@ -15,6 +15,13 @@ const config: ExpoConfig = {
       backgroundColor: "#efe6d2",
     },
   },
-  plugins: ["expo-secure-store", "expo-web-browser"],
+  plugins: [
+    "expo-secure-store",
+    "expo-web-browser",
+    [
+      "expo-notifications",
+      { icon: "./assets/adaptive-monochrome.png", color: "#e0442b" },
+    ],
+  ],
 };
 export default config;

@@ -60,7 +60,7 @@ Development and preview produce installable APKs; production produces an AAB. EA
 
 Enter your server's bare origin on first launch. Production requires HTTPS. Development also permits HTTP on localhost, 10.0.2.2 (Android emulator host), loopback and private IPv4 LAN addresses. Run the existing Next.js backend on a reachable interface; an emulator typically uses `http://10.0.2.2:3000`. Before storing the address, the app verifies `/api/health`. The updated backend must be deployed first. More → Check connection tests the connection again. This is an explicit user setting, not a build-time secret.
 
-Backend must enable `@better-auth/expo` and trust `finfolio://`. Mobile Better Auth and Expo auth plugin are pinned to the backend's installed 1.7.7. The three tRPC packages are pinned to backend 11.19.0 to preserve router type compatibility; update them together when upgrading the backend.
+Backend must enable `@better-auth/expo` and trust `finfolio://`. Mobile Better Auth and Expo auth plugin are pinned to the backend's installed version. The three tRPC packages are pinned to backend 11.19.0 to preserve router type compatibility; update them together when upgrading the backend.
 
 Email/password, authenticator TOTP and recovery codes are supported. No registration or policy bypass exists. Instance enrollment requirements remain enforced by protected tRPC procedures; users are directed to web Settings to enroll. Web sign-in has its own browser session.
 
@@ -73,8 +73,33 @@ The selected origin is stored in SecureStore. Cookies use SHA-256-derived, origi
 - Spending: virtualized history, account/category filters, transaction details/edit/delete, month navigation, converted month totals, search across all dates, cursor pagination, refresh; manual expense/income entry with account, posted date, amount, merchant, notes and optional category. New entries are uncleared and use the account currency. Date fields have a native calendar picker. Leaving a changed form asks before discarding; failed saves keep their inputs. Retrying an unchanged create uses the same idempotency key. Reconciled transaction edits remain a web workflow. Default category selection permits existing server merchant rules.
 - Imports under More: native PDF/image selection, progress/cancellation, job status, retry of failed reads, duplicate-file recovery, Keep/Skip review, category and signed-amount corrections, statement dates and server balance checks. Confirmed review is required before saving. Temporary picker copies are deleted after the upload attempt.
 - Portfolio: consolidated positions, quantities, values, known-cost gains, cash and missing-price/rate warnings.
-- Settings: in-session amount/quantity masking, logout, server switching and web Settings link.
+- Settings: in-session amount/quantity masking, app lock, bill reminders, logout, server switching and web Settings link.
 - Loading, empty and recoverable error states; pull-to-refresh on data screens.
+
+## App lock
+
+More → App lock asks for a fingerprint, face or the phone's PIN, pattern or password when the app
+starts and when you come back after a minute or more in another app. Until the first unlock nothing
+is loaded from the server. Later locks cover the app without closing it, so a half-filled form is
+still there afterwards. Turning the lock on or off needs the same check, and signing in with your
+password counts as unlocking. If the phone no longer has a screen lock, sign out and sign in again.
+
+While the lock is on, Android blocks screenshots and shows no preview in recent apps
+(`FLAG_SECURE`). The lock keeps other people who hold your unlocked phone out of the app. It does not
+encrypt anything, and the session cookie stays protected by SecureStore either way.
+
+## Bill reminders
+
+More → Bill reminders sets notifications on the phone itself for 9 am its local time: three days
+before a card bill is due and on the day, and the day before other planned payments from the web's
+Cash flow page. They name the bill, never the amount. No push service or Firebase project is involved.
+
+The next 60 days are set again from the server each time the app is opened. A bill paid or changed
+elsewhere since then may still be mentioned, and nothing new is set if the app stays closed. Android
+may deliver a reminder some minutes late to save battery. Signing out removes them all.
+
+Both choices are kept on the phone (`src/utils/preferences.ts`), not on the server. Both need a
+native build: rebuild the development client after updating.
 
 ## Mobile interface
 

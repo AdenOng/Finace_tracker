@@ -1,3 +1,4 @@
+import { addDays } from "../../src/lib/cash-flow";
 import type { createCaller } from "../../src/server/api/root";
 
 /** Synthetic records for the disposable emulator backend only. */
@@ -61,5 +62,14 @@ export async function seedMobileFinance(
       notes: null,
     });
   }
+  // Due in two days, so the bill reminder for it is set for tomorrow morning.
+  await caller.planning.createSchedule({
+    accountId: bank.id,
+    name: "Rent",
+    amount: "-1800",
+    frequency: "monthly",
+    startDate: addDays(today, 2),
+    endDate: null,
+  });
   return { bankId: bank.id, brokerId: broker.id };
 }

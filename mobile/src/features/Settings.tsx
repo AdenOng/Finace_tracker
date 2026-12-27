@@ -43,11 +43,58 @@ const WEB_PAGES: {
   },
 ];
 
+/** Shows why a choice could not be changed. */
+async function explain(change: Promise<string | null>, openSettings = false) {
+  const problem = await change.catch(() => "That did not work. Try again.");
+  if (!problem) return;
+  Alert.alert("Not changed", problem, [
+    { text: "Close", style: "cancel" },
+    ...(openSettings
+      ? [{ text: "Open settings", onPress: () => void Linking.openSettings() }]
+      : []),
+  ]);
+}
+
+function Choice({
+  label,
+  icon,
+  value,
+  onChange,
+}: {
+  label: string;
+  icon: IconName;
+  value: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <View style={[styles.row, { minHeight: 48 }]}>
+      <Icon name={icon} size={18} color={colors.ink2} />
+      <Text style={[styles.text, { flex: 1 }]}>{label}</Text>
+      <Switch
+        accessibilityLabel={label}
+        trackColor={{ false: colors.line2, true: colors.ink }}
+        thumbColor={colors.paper}
+        ios_backgroundColor={colors.line2}
+        value={value}
+        onValueChange={onChange}
+      />
+    </View>
+  );
+}
+
 export function Settings({
   navigation,
 }: NativeStackScreenProps<MoreStack, "MoreHome">) {
-  const { origin, user, hidden, setHidden, logout, switchServer } =
-    useFinfolio();
+  const {
+    origin,
+    user,
+    hidden,
+    setHidden,
+    lock,
+    reminders,
+    logout,
+    switchServer,
+  } = useFinfolio();
   const host = origin.replace(/^https?:\/\//, "");
   return (
     <Page
@@ -122,25 +169,48 @@ export function Settings({
         title="Privacy"
         description="Hide amounts and quantities while others can see your screen."
       >
-        <View style={[styles.row, { minHeight: 48 }]}>
-          <Icon
-            name={hidden ? "eye-off" : "eye"}
-            size={18}
-            color={colors.ink2}
-          />
-          <Text style={[styles.text, { flex: 1 }]}>Hide financial amounts</Text>
-          <Switch
-            accessibilityLabel="Hide financial amounts"
-            trackColor={{ false: colors.line2, true: colors.ink }}
-            thumbColor={colors.paper}
-            ios_backgroundColor={colors.line2}
-            value={hidden}
-            onValueChange={setHidden}
-          />
-        </View>
+        <Choice
+          label="Hide financial amounts"
+          icon={hidden ? "eye-off" : "eye"}
+          value={hidden}
+          onChange={setHidden}
+        />
         <Text style={styles.muted}>
           Finance data is kept in memory while the app is open and is never
           stored as an offline cache.
+        </Text>
+      </Section>
+
+      <Section
+        title="App lock"
+        description="Ask for your fingerprint, face or screen lock when Finfolio opens, and after a minute in another app."
+      >
+        <Choice
+          label="Lock Finfolio"
+          icon={lock.enabled ? "lock" : "unlock"}
+          value={lock.enabled}
+          onChange={(on) => void explain(lock.change(on))}
+        />
+        <Text style={styles.muted}>
+          While this is on, screenshots are blocked and recent apps shows no
+          preview.
+        </Text>
+      </Section>
+
+      <Section
+        title="Bill reminders"
+        description="At 9 am: three days before a card bill is due and on the day, and the day before other planned payments."
+      >
+        <Choice
+          label="Remind me about bills"
+          icon={reminders.enabled ? "bell" : "bell-off"}
+          value={reminders.enabled}
+          onChange={(on) => void explain(reminders.change(on), true)}
+        />
+        <Text style={styles.muted}>
+          Reminders come from this phone and never show amounts. They are
+          updated when you open the app, so a bill you have since paid elsewhere
+          may still be mentioned.
         </Text>
       </Section>
 

@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.finfolio.securewindow'
+version = '1.0.0'
+
+android {
+  namespace "com.finfolio.securewindow"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}

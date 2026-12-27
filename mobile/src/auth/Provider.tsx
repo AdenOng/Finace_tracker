@@ -1,11 +1,13 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { AppState, Linking, View } from "react-native";
 import * as SecureStore from "expo-secure-store";
+import { AppLock, useAppLock } from "./AppLock";
 import { SessionGate } from "./SessionGate";
 import { FinanceProvider } from "../api/Provider";
 import { createClient, type AuthBundle } from "./client";
 import { normalizeServer } from "../utils/server";
 import { checkConnection } from "../utils/connection";
+import { clearReminders, useReminderChoice } from "../utils/notifications";
 import { Button, Field, Notice, fonts } from "../components/ui";
 import {
   AuthHeading,
@@ -29,6 +31,8 @@ const Context = createContext<{
   user: { name: string; email: string };
   hidden: boolean;
   setHidden: (v: boolean) => void;
+  lock: ReturnType<typeof useAppLock>;
+  reminders: ReturnType<typeof useReminderChoice>;
   logout: () => Promise<void>;
   expireSession: () => void;
   switchServer: () => Promise<void>;
@@ -148,6 +152,8 @@ function ServerSession({
 }>) {
   const auth = bundle.client;
   const session = auth.useSession();
+  const lock = useAppLock();
+  const reminders = useReminderChoice();
   const [hidden, updateHidden] = useState(false);
   const [privacyRevision, setPrivacyRevision] = useState(0);
   const setHidden = (value: boolean) => {
@@ -177,6 +183,7 @@ function ServerSession({
     } finally {
       setSignedOut(true);
       await clearLocal();
+      await clearReminders();
     }
   }
   return (
@@ -191,6 +198,8 @@ function ServerSession({
           },
           hidden,
           setHidden,
+          lock,
+          reminders,
           logout,
           expireSession: () => setExpired(true),
           switchServer: async () => {
@@ -205,6 +214,7 @@ function ServerSession({
           loading={<AuthSplash message="Checking your session…" />}
           signIn={
             <SignIn
+              onProven={lock.open}
               onSignedIn={() => {
                 setExpired(false);
                 setSignedOut(false);
@@ -220,7 +230,9 @@ function ServerSession({
               auth={auth}
               onUnauthorized={() => setExpired(true)}
             >
-              {children}
+              <AppLock lock={lock} onSignOut={() => void logout()}>
+                {children}
+              </AppLock>
             </FinanceProvider>
           )}
         </SessionGate>
@@ -229,9 +241,12 @@ function ServerSession({
   );
 }
 function SignIn({
+  onProven,
   onSignedIn,
   expired,
 }: {
+  /** The password and any second factor were right, so the app lock need not ask again. */
+  onProven: () => void;
   onSignedIn: () => void;
   expired: boolean;
 }) {
@@ -278,6 +293,7 @@ function SignIn({
           return;
         }
       }
+      onProven();
       await auth.getSession({ query: { disableCookieCache: true } });
       setPassword("");
       setCode("");

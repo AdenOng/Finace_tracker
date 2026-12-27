@@ -34,6 +34,7 @@ import {
   type SpendingStack,
 } from "./features/Spending";
 import { Portfolio } from "./features/Portfolio";
+import { ReminderSync } from "./features/Reminders";
 import { Settings } from "./features/Settings";
 import { Imports, ImportReview, type MoreStack } from "./features/Imports";
 import { accessError, checkConnection } from "./utils/connection";
@@ -249,6 +250,7 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="dark" />
       <Provider>
+        <ReminderSync />
         <Navigation />
       </Provider>
     </SafeAreaProvider>
