@@ -15,7 +15,8 @@ import type { Job } from "./types";
 type Bill = NonNullable<RouterInputs["imports"]["commit"]["bill"]>;
 
 /**
- * The bill a card statement carries, prefilled from what was read and edited before saving.
+ * The bill a card statement carries, prefilled from what was read and edited before saving. Bills
+ * are in the card's currency, so an amount in another one is left for the person to fill in.
  * `bill` is null while something is missing; `offered` says whether there is a bill to record.
  */
 export function useStatementBill(job: Job, closingBalance: string | null) {
@@ -31,8 +32,15 @@ export function useStatementBill(job: Job, closingBalance: string | null) {
     { enabled: applies },
   );
   const [edits, setEdits] = useState<Partial<Bill> & { record?: boolean }>({});
+  const printedIn = summary?.currency?.toUpperCase();
+  const otherCurrency =
+    printedIn && setup.data && printedIn !== setup.data.currency
+      ? printedIn
+      : null;
   const owed =
-    closingBalance === null ? null : new Decimal(closingBalance).negated();
+    closingBalance === null || otherCurrency
+      ? null
+      : new Decimal(closingBalance).negated();
   const values: Bill = {
     statementDate: edits.statementDate ?? summary?.periodEnd ?? "",
     dueDate: edits.dueDate ?? summary?.paymentDueDate ?? "",
@@ -58,13 +66,15 @@ export function useStatementBill(job: Job, closingBalance: string | null) {
     (edits.record ??
       (!!summary?.paymentDueDate &&
         !!setup.data?.bankAccountId &&
-        closingBalance !== null));
+        owed !== null));
   return {
     offered,
     billed,
     record,
     complete,
     values,
+    /** The statement's currency, when the card is in another one. */
+    otherCurrency,
     setup: setup.data,
     edit: (change: typeof edits) => setEdits((old) => ({ ...old, ...change })),
     /** What to send with the import; undefined when no bill is recorded. */
@@ -155,6 +165,11 @@ export function BillSection({
                 </Select>
               </Field>
             </div>
+          ) : null}
+          {bill.record && bill.otherCurrency && bill.setup ? (
+            <p className="text-ink-2 mt-3 text-[13px]">
+              {copy.otherCurrency(bill.otherCurrency, bill.setup.currency)}
+            </p>
           ) : null}
           {bill.blocked ? (
             <p className="text-warn mt-3 text-[13px]">{copy.incomplete}</p>
