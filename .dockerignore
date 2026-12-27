@@ -9,21 +9,13 @@ backups
 docker-compose*.yml
 *.log
 
-# Preserved legacy tracker is not part of the Finfolio image.
-finance_tracker
-frontend
+# The Android app is built separately.
 mobile
 uploads
 models
-.venv
-.ruff_cache
-__pycache__
-.pytest_cache
-.mypy_cache
 .gitignore
 .prettiercache
 *.tsbuildinfo
-*.pyc
 *.pem
 *.key
 auth.json

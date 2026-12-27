@@ -1,8 +1,7 @@
 # Architecture and maintenance
 
-Finfolio is the active application at the repository root. The Python API/CLI in
-`finance_tracker/` and Vite app in `frontend/` are archived implementations with separate
-dependencies. They are excluded from the Finfolio image and application checks.
+Finfolio is the active application at the repository root. The earlier Python API/CLI and Vite
+app are archived on the `legacy/python-tracker` branch and are not part of this tree.
 
 ## Module boundaries
 
@@ -57,11 +56,8 @@ secret and a random, base64-encoded 32-byte encryption key. Generate each with
 `openssl rand -base64 32`. Retain the encryption key when moving an installation; changing it
 does not re-encrypt existing provider credentials.
 
-The legacy Python tracker requires `DB_PASSWORD` from local configuration or the environment;
-it no longer supplies a built-in database password. Its setup guide is archived separately.
-
 Git ignores dependencies, build output, private data and local tooling caches. Docker also
-excludes private files and the legacy implementations. Dependencies and build caches should
+excludes private files. Dependencies and build caches should
 be recreated from `bun.lock`, not committed.
 
 ## Verification
@@ -96,5 +92,4 @@ gitleaks git --redact .
 ```
 
 These checks cover the current implementation. Live provider behavior, hardware passkey flows,
-real statement extraction quality, outgoing email delivery, and the archived Python/Vite dependency
-trees need their own integration and security validation before deployment or reuse.
+real statement extraction quality and outgoing email delivery need their own integration and security validation before deployment or reuse.

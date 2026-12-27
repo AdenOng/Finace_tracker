@@ -1,11 +1,14 @@
-frontend/
-finance_tracker/
 .tmp/
 node_modules/
 .next/
 out/
 build/
 dist/
+dist-apk/
+backups/
+data/
+uploads/
+test-results/
 coverage/
 next-env.d.ts
 *.tsbuildinfo

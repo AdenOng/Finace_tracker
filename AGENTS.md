@@ -6,10 +6,8 @@
   Better Auth, and Tailwind. Use Bun and the root `package.json`.
 - The sibling `../portfolio_website` directory is the original recovery copy. Do not
   implement new finance features there.
-- `finance_tracker/` and `frontend/` are the preserved legacy Python/React tracker,
-  not the active Finfolio backend or frontend. Its original agent instructions
-  are in `docs/legacy-python-AGENTS.md` and its guide is in
-  `docs/legacy-python-tracker.md`. Apply those instructions when editing legacy code.
+- The legacy Python/React tracker (`finance_tracker/`, `frontend/`) lives only on the
+  `legacy/python-tracker` branch, with its own guide and agent instructions under `docs/`.
 
 ## Commands
 ```bash

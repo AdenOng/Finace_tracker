@@ -13,8 +13,6 @@ export default tseslint.config(
       ".next",
       "next-env.d.ts",
       "drizzle",
-      "finance_tracker/**",
-      "frontend/**",
       "mobile/**",
       ".tmp/**",
       "backups/**",

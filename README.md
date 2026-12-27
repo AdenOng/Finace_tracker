@@ -65,10 +65,8 @@ commands below from this repository root. It was originally implemented in
 the sibling `../portfolio_website` directory; that copy is retained for recovery, but development
 should continue here.
 
-The previous Python API/CLI (`finance_tracker/`) and Vite UI (`frontend/`) are preserved as a
-separate legacy implementation. Finfolio uses its own Next.js server and database schema;
-it does not connect to that Python API. See [the legacy tracker guide](docs/legacy-python-tracker.md)
-for its setup and commands.
+The earlier Python API/CLI and Vite UI are archived on the `legacy/python-tracker` branch
+(`git switch legacy/python-tracker`). Finfolio never connected to them.
 
 When moving an existing local installation, retain its `.env` and encryption key to keep
 using the same database and encrypted provider credentials. The Compose project name remains
