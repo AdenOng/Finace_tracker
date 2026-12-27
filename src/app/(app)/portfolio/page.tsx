@@ -19,7 +19,9 @@ export default async function PortfolioPage({
   await requireEnrolledSession();
   const { broker, q } = await searchParams;
   const brokerId = z.uuid().safeParse(broker).success ? broker! : "";
-  void api.portfolio.consolidated.prefetch(
+  // Awaited, because the view reads it with useQuery: streaming it instead can give the browser the
+  // data before React hydrates the server's loading state, which then does not match.
+  await api.portfolio.consolidated.prefetch(
     brokerId ? { accountId: brokerId } : undefined,
   );
   return (

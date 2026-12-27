@@ -15,7 +15,8 @@ export default async function AdminInstitutionsPage() {
   const t = await getT();
   await requireAdminSession();
   void api.admin.institutions.list.prefetch();
-  void api.admin.institutions.defaultsPreview.prefetch();
+  // Read with useQuery, so it must be complete before hydration.
+  await api.admin.institutions.defaultsPreview.prefetch();
   return (
     <HydrateClient>
       <PageHeader

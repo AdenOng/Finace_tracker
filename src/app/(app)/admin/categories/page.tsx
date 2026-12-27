@@ -15,7 +15,8 @@ export default async function AdminCategoriesPage() {
   const t = await getT();
   await requireAdminSession();
   void api.admin.categories.list.prefetch();
-  void api.admin.categories.defaultsPreview.prefetch();
+  // Read with useQuery, so it must be complete before hydration.
+  await api.admin.categories.defaultsPreview.prefetch();
   return (
     <HydrateClient>
       <PageHeader

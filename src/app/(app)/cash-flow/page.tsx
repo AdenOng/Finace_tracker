@@ -11,7 +11,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function CashFlowPage() {
   await requireEnrolledSession();
-  void api.planning.overview.prefetch({ days: 30 });
+  // Awaited, because the view reads it with useQuery: streaming it instead can give the browser the
+  // data before React hydrates the server's loading state, which then does not match.
+  await api.planning.overview.prefetch({ days: 30 });
   return (
     <HydrateClient>
       <CashFlowView />
