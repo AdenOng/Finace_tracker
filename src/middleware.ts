@@ -1,6 +1,8 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
 
+import { contentSecurityPolicy } from "~/lib/security-headers";
+
 /** Routes reachable without a session. Everything else bounces to /sign-in. */
 const PUBLIC_PREFIXES = [
   "/sign-in",
@@ -13,7 +15,8 @@ const PUBLIC_PREFIXES = [
 
 /**
  * Optimistic check on the session cookie only — real validation happens in layouts and tRPC
- * procedures. Also forwards the pathname so server layouts can make routing decisions.
+ * procedures. Also forwards the pathname so server layouts can make routing decisions, and sets
+ * the page's Content-Security-Policy. The other security headers are in next.config.js.
  */
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -29,7 +32,14 @@ export function middleware(request: NextRequest) {
 
   const headers = new Headers(request.headers);
   headers.set("x-pathname", pathname);
-  return NextResponse.next({ request: { headers } });
+  const policy = contentSecurityPolicy(
+    btoa(crypto.randomUUID()),
+    process.env.NODE_ENV === "development",
+  );
+  headers.set("content-security-policy", policy);
+  const response = NextResponse.next({ request: { headers } });
+  response.headers.set("content-security-policy", policy);
+  return response;
 }
 
 export const config = {
