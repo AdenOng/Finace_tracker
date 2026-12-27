@@ -223,6 +223,7 @@ test("Import Review gates Save on acknowledgment and Discard on a second click",
       periodEnd: "2026-10-31",
       openingBalance: 100,
       closingBalance: 70,
+      paymentDueDate: null,
       warnings: [],
     },
     rows: [

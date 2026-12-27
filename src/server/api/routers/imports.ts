@@ -28,6 +28,7 @@ import {
 } from "~/server/db/schema";
 import { writableBy } from "~/server/lib/access";
 import type { StatementExtraction } from "~/server/modules/extraction";
+import { billInput } from "~/server/modules/card-bills";
 import { commitImportJob } from "~/server/modules/imports/commit";
 import {
   importLinePreview,
@@ -325,6 +326,8 @@ export const importsRouter = createTRPCRouter({
               periodEnd: out.periodEnd,
               openingBalance: out.openingBalance,
               closingBalance: out.closingBalance,
+              // Imports read before this was extracted do not have it.
+              paymentDueDate: out.paymentDueDate ?? null,
               warnings: [...out.warnings, ...(out.stagingNotes ?? [])],
             }
           : null,
@@ -418,6 +421,8 @@ export const importsRouter = createTRPCRouter({
         jobId: z.uuid(),
         asOf: isoDateInput,
         acknowledgeBalanceMismatch: z.boolean().optional(),
+        /** Also record a card statement's bill, paid from `bankAccountId`. */
+        bill: billInput({ bankAccountId: z.uuid() }).optional(),
       }),
     )
     .mutation(({ ctx, input }) => commitImportJob(ctx.db, ctx.scope, input)),

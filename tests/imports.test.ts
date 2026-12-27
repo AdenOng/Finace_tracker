@@ -105,6 +105,7 @@ const base: StatementExtraction = {
   openingBalance: 1000,
   openingBalanceDirection: null,
   closingBalance: 7370.15,
+  paymentDueDate: null,
   closingBalanceDirection: null,
   transactions: [],
   positions: [],
@@ -726,6 +727,7 @@ test("an older overlapping statement keeps repeated bank charges and the newer b
     {
       ...base,
       closingBalance: null,
+      paymentDueDate: null,
       transactions: [{ ...coffee, currency: "USD" }],
     },
     "repeated-charges-foreign",
@@ -1794,6 +1796,7 @@ test("bank references decide matches and keep distinct identical charges at comm
     {
       ...base,
       closingBalance: null,
+      paymentDueDate: null,
       transactions: [charge],
     },
     "bank-reference-first",
@@ -1807,6 +1810,7 @@ test("bank references decide matches and keep distinct identical charges at comm
     {
       ...base,
       closingBalance: null,
+      paymentDueDate: null,
       transactions: [
         { ...charge, reference: "bank-B" },
         {
@@ -1842,6 +1846,7 @@ test("bank references decide matches and keep distinct identical charges at comm
     {
       ...base,
       closingBalance: null,
+      paymentDueDate: null,
       transactions: [
         { ...charge, reference: null },
         { ...charge, reference: null, description: "Other coffee shop" },
@@ -2519,6 +2524,7 @@ test("bank, cash and card signs are checked against printed evidence without sil
       {
         ...base,
         closingBalance: null,
+        paymentDueDate: null,
         transactions: [
           {
             ...line("2026-09-01", "Wrong debit", 45),
@@ -2610,6 +2616,7 @@ test("review edits confirm evidence, clear incompatible categories and preserve 
     {
       ...base,
       closingBalance: null,
+      paymentDueDate: null,
       transactions: [
         {
           ...line("2026-09-01", "Refund", -45, "groceries"),
@@ -2885,6 +2892,7 @@ test("correcting an exact duplicate amount requires a fresh decision and fingerp
   const out = {
     ...base,
     closingBalance: null,
+    paymentDueDate: null,
     transactions: [line("2026-09-01", "Correction", -45)],
   };
   const first = await stagedJob(
@@ -3135,6 +3143,7 @@ async function balanceReview(
       ...base,
       openingBalance: 100,
       closingBalance: 70,
+      paymentDueDate: null,
       transactions: [
         line("2026-09-10", "Purchase", -20),
         line("2026-09-11", "Fee", -10),
@@ -3224,6 +3233,7 @@ test("server checks include exact and decided duplicate skips but block pending 
     ...base,
     openingBalance: 100,
     closingBalance: 70,
+    paymentDueDate: null,
     transactions: [
       line("2026-09-10", "Purchase", -20),
       line("2026-09-11", "Changed fee description", -10),
@@ -3280,6 +3290,7 @@ test("skipping a corrected duplicate checks the stored amount and requires ackno
       ...base,
       openingBalance: 100,
       closingBalance: 70,
+      paymentDueDate: null,
       transactions: [payment],
     },
     "balance-stored-correction",
@@ -3341,6 +3352,7 @@ test("skipped reference matches retain their stored currency in balance checks",
       ...base,
       openingBalance: 100,
       closingBalance: 70,
+      paymentDueDate: null,
       transactions: [{ ...payment, amount: -30, currency: "SGD" }],
     },
     "balance-stored-currency-next",
@@ -3424,6 +3436,7 @@ test("separate statement imports leave transfers unmatched until both sides exis
       ...base,
       openingBalance: null,
       closingBalance: null,
+      paymentDueDate: null,
       transactions: [
         { ...line("2026-09-23", "Broker funding", -1234.56), isTransfer: true },
       ],

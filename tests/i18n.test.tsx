@@ -67,6 +67,7 @@ test("serialized templates preserve counts, plurals, and optional values", () =>
       holdings: 0,
       activity: 1,
       balances: 0,
+      bills: 0,
       duplicates: 3,
     }),
   ).toBe(

@@ -843,6 +843,7 @@ test("import review requires a missing statement date and warns about dated repl
       periodEnd: "2026-09-30",
       openingBalance: null,
       closingBalance: null,
+      paymentDueDate: null,
       warnings: [],
     },
   });
@@ -1255,6 +1256,7 @@ test("bank and trade possible duplicates show Keep/Skip actions and block Save u
         periodEnd: "2026-09-30",
         openingBalance: null,
         closingBalance: null,
+        paymentDueDate: null,
         warnings: [],
       },
       rows: [
@@ -1359,6 +1361,7 @@ test("import amount warnings show printed evidence and corrections without block
       periodEnd: "2026-09-30",
       openingBalance: null,
       closingBalance: null,
+      paymentDueDate: null,
       warnings: [],
     },
     rows: [
@@ -1501,6 +1504,46 @@ test("import amount warnings show printed evidence and corrections without block
   expect(broker).toContain(
     'aria-label="Edit amount for SGD closing/cash balance"',
   );
+
+  // The statement's own bill is filled in, and only recorded unasked once a bank is linked.
+  const billed = (bankAccountId: string | null, billedDates: string[] = []) =>
+    render(<ImportReview id={id} />, (client) => {
+      client.setQueryData(getQueryKey(api.imports.get, { id }, "query"), {
+        ...job,
+        summary: {
+          ...job.summary!,
+          closingBalance: 100,
+          paymentDueDate: "2026-10-25",
+        },
+      });
+      client.setQueryData(
+        getQueryKey(api.catalog.categories, undefined, "query"),
+        [],
+      );
+      client.setQueryData(
+        getQueryKey(
+          api.planning.billSetup,
+          { cardAccountId: accountId },
+          "query",
+        ),
+        {
+          currency: "SGD",
+          bankAccountId,
+          banks: [{ id: "bank", name: "Everyday" }],
+          billedDates,
+        },
+      );
+    });
+  const linked = billed("bank");
+  expect(linked).toContain("Record this statement&#x27;s bill");
+  for (const value of ["2026-09-30", "2026-10-25", "100.00"])
+    expect(linked).toContain(`value="${value}"`);
+  expect(linked).not.toContain("Check the dates, the amount");
+  expect(billed(null)).not.toContain("import-bill-amount");
+  const repeated = billed("bank", ["2026-09-30"]);
+  expect(repeated).toContain("already recorded under Cash flow");
+  expect(repeated).not.toContain("import-bill-amount");
+  expect(broker).not.toContain("Card bill");
 });
 
 test("import balance review distinguishes extraction, saved gaps, currencies, provisional choices and acknowledgment", () => {
@@ -1573,6 +1616,7 @@ test("import balance review distinguishes extraction, saved gaps, currencies, pr
       periodEnd: "2026-09-30",
       openingBalance: 100,
       closingBalance: 70,
+      paymentDueDate: null,
       warnings: [],
     },
     rows: [row("Purchase", "-20"), { ...row("Fee", "-10"), decision: "skip" }],

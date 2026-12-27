@@ -325,8 +325,10 @@ Use **Cash flow → Credit-card bills**, or open a credit-card account under **A
    This is a tracking link, not an institution connection or a direct-debit instruction.
 2. **Add statement bill** with the statement closing date, payment due date and full
    positive statement balance, including carried debt. A zero bill is also allowed.
-   These details are entered manually; statement import does not create a bill or infer
-   a payment due date. The current account balance alone does not establish bill status.
+   When you import a card statement, its review screen offers to record the bill for you:
+   the closing date, printed due date and closing balance are filled in for you to check, and
+   the bank you choose becomes the card's payment bank. A due date that is not printed is never
+   worked out. The current account balance alone does not establish bill status.
 3. Import or record the bank debit and matching card payment credit. Mark them as
    transfers and confirm their pair under **Spending → Transfers**. They remain
    excluded from spending totals.

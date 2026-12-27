@@ -35,6 +35,11 @@ import {
 } from "~/server/db/schema";
 import { type AccessScope, writableBy } from "~/server/lib/access";
 import { requireWritableAccount } from "~/server/modules/accounts/ownership";
+import {
+  recordCardBill,
+  requireCardBank,
+  savePaymentBank,
+} from "~/server/modules/card-bills";
 import { stagedSchemas, type StagedKind } from "~/server/modules/imports/rows";
 import {
   snapshotInput,
@@ -100,6 +105,12 @@ export async function commitImportJob(
     jobId: string;
     asOf: string;
     acknowledgeBalanceMismatch?: boolean;
+    bill?: {
+      bankAccountId: string;
+      statementDate: string;
+      dueDate: string;
+      amountDue: string;
+    };
   },
 ) {
   return db.transaction(async (tx) => {
@@ -127,7 +138,11 @@ export async function commitImportJob(
         message: "This import is no longer open for review",
       });
     }
-    await lockAccounts(tx, scope, [job.accountId]);
+    const { bill } = input;
+    // A bill also involves the bank, and both accounts have to be locked in one ordered step.
+    if (bill)
+      await requireCardBank(tx, scope, job.accountId, bill.bankAccountId);
+    else await lockAccounts(tx, scope, [job.accountId]);
     const account = await requireWritableAccount(tx, scope, job.accountId);
 
     const rows = await tx
@@ -241,6 +256,7 @@ export async function commitImportJob(
       holdings: 0,
       activity: 0,
       balances: 0,
+      bills: 0,
     };
     const seen = new Map<string, number>();
 
@@ -460,6 +476,12 @@ export async function commitImportJob(
           counts.activity++;
         } else counts.duplicates++;
       }
+    }
+
+    if (bill) {
+      await savePaymentBank(tx, scope, account.id, bill.bankAccountId);
+      if (await recordCardBill(tx, scope, account, bill.bankAccountId, bill))
+        counts.bills++;
     }
 
     if (committed.size > 0) {

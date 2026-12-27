@@ -117,6 +117,7 @@ const imports = {
           holdings: number;
           activity: number;
           balances: number;
+          bills: number;
           duplicates: number;
         },
       ]
@@ -144,6 +145,7 @@ const imports = {
             ["text", ["field", 0, "activity"], " trades and payments"],
           ],
           ["&&", ["field", 0, "balances"], "the balance"],
+          ["&&", ["field", 0, "bills"], "the card bill"],
         ],
         "nothing",
       ],
@@ -452,6 +454,18 @@ const imports = {
       fees: "Fees",
       name: "Name",
     },
+  },
+  bill: {
+    title: "Card bill",
+    description:
+      "Keep track of when this statement is due and whether it has been paid, under Cash flow.",
+    record: "Record this statement's bill",
+    alreadyRecorded:
+      "A bill for this statement date is already recorded under Cash flow.",
+    paidFrom: "Paid from",
+    chooseBank: "Choose a bank account",
+    incomplete:
+      "Check the dates, the amount and the bank account. The due date must be after the statement date.",
   },
 };
 export default imports;

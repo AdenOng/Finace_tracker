@@ -167,6 +167,12 @@ export function buildStatementSchema(categoryKeys: [string, ...string[]]) {
       .describe(
         "Card closing balance: owed/DR or overpayment/CR; null without evidence",
       ),
+    paymentDueDate: isoDate
+      .nullable()
+      .default(null)
+      .describe(
+        "Credit card statements: payment due date as printed; null when absent or for other documents",
+      ),
     transactions: z.array(transaction),
     positions: z.array(position),
     cashBalances: z.array(

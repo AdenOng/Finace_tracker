@@ -15,6 +15,7 @@ export function mobileStatement(): StatementExtraction {
     openingBalance: 100,
     openingBalanceDirection: null,
     closingBalance: 87.66,
+    paymentDueDate: null,
     closingBalanceDirection: null,
     transactions: [
       {

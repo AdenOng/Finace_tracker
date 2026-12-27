@@ -915,6 +915,7 @@ export function applyMapping(
       openingBalanceDirection: running ? direction(running.opening) : null,
       closingBalance: running?.closing.toNumber() ?? null,
       closingBalanceDirection: running ? direction(running.closing) : null,
+      paymentDueDate: null,
       transactions,
       positions,
       cashBalances: [],

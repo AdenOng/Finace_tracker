@@ -111,6 +111,7 @@ const imports: Translation<typeof en> = {
           holdings: number;
           activity: number;
           balances: number;
+          bills: number;
           duplicates: number;
         },
       ]
@@ -138,6 +139,7 @@ const imports: Translation<typeof en> = {
             ["text", ["field", 0, "activity"], " 笔买卖交易与收付款"],
           ],
           ["&&", ["field", 0, "balances"], "余额"],
+          ["&&", ["field", 0, "bills"], "信用卡账单"],
         ],
         " 0 条记录",
       ],
@@ -397,6 +399,15 @@ const imports: Translation<typeof en> = {
       fees: "费用",
       name: "名称",
     },
+  },
+  bill: {
+    title: "信用卡账单",
+    description: "在“现金流”中跟踪这期对账单的到期还款日和还款状态。",
+    record: "记录这期账单",
+    alreadyRecorded: "“现金流”中已有该对账单日期的账单。",
+    paidFrom: "还款银行账户",
+    chooseBank: "选择银行账户",
+    incomplete: "请检查日期、金额和银行账户。到期还款日必须晚于对账单日期。",
   },
 };
 export default imports;

@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import Decimal from "decimal.js";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -18,12 +18,20 @@ import {
 import {
   cardPaymentAccount,
   cardStatement,
+  financialAccount,
   recurringOccurrence,
   recurringSchedule,
   transaction,
 } from "~/server/db/schema";
 import { writableBy, type AccessScope } from "~/server/lib/access";
 import { requireWritableAccount } from "~/server/modules/accounts/ownership";
+import {
+  billInput,
+  paymentBank,
+  recordCardBill,
+  requireCardBank,
+  savePaymentBank,
+} from "~/server/modules/card-bills";
 import { loadPlanning } from "~/server/modules/planning";
 import {
   lockAccounts,
@@ -53,27 +61,6 @@ async function requireSchedule(
     throw new TRPCError({ code: "NOT_FOUND", message: "Schedule not found" });
   await requireWritableAccount(db, scope, row.accountId);
   return row;
-}
-
-async function requireCardBank(
-  db: FinanceDatabase,
-  scope: AccessScope,
-  cardId: string,
-  bankId: string,
-) {
-  await lockAccounts(db, scope, [cardId, bankId]);
-  const card = await requireWritableAccount(db, scope, cardId);
-  const bank = await requireWritableAccount(db, scope, bankId);
-  if (
-    card.type !== "credit_card" ||
-    !["checking", "savings"].includes(bank.type) ||
-    card.currency !== bank.currency
-  )
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "Choose a credit card and a bank account in the same currency",
-    });
-  return card;
 }
 
 export const planningRouter = createTRPCRouter({
@@ -298,53 +285,64 @@ export const planningRouter = createTRPCRouter({
           input.cardAccountId,
           input.bankAccountId,
         );
-        await tx
-          .insert(cardPaymentAccount)
-          .values({
-            ...input,
-            bankAccountId: input.bankAccountId,
-            ownerId: ctx.scope.userId,
-          })
-          .onConflictDoUpdate({
-            target: cardPaymentAccount.cardAccountId,
-            set: { bankAccountId: input.bankAccountId },
-          });
+        await savePaymentBank(
+          tx,
+          ctx.scope,
+          input.cardAccountId,
+          input.bankAccountId,
+        );
       }),
     ),
 
-  createStatement: protectedProcedure
-    .input(
-      z
-        .object({
-          cardAccountId: z.uuid(),
-          statementDate: isoDateInput,
-          dueDate: isoDateInput,
-          amountDue: moneyInput.refine(
-            (v) => new Decimal(v).gte(0),
-            "Amount due cannot be negative",
-          ),
-        })
-        .refine(
-          (v) => v.statementDate <= todayIso(),
-          "Statement closing date cannot be in the future",
-        )
-        .refine(
-          (v) => v.dueDate > v.statementDate,
-          "Due date must follow the statement closing date",
-        ),
-    )
-    .mutation(({ ctx, input }) =>
-      ctx.db.transaction(async (tx) => {
-        const [profile] = await tx
-          .select()
-          .from(cardPaymentAccount)
+  /** What a bill for this card needs: the banks that can pay it, and the dates already billed. */
+  billSetup: protectedProcedure
+    .input(z.object({ cardAccountId: z.uuid() }))
+    .query(async ({ ctx, input }) => {
+      const card = await requireWritableAccount(
+        ctx.db,
+        ctx.scope,
+        input.cardAccountId,
+      );
+      const [bankAccountId, banks, bills] = await Promise.all([
+        paymentBank(ctx.db, ctx.scope, card.id),
+        ctx.db
+          .select({ id: financialAccount.id, name: financialAccount.name })
+          .from(financialAccount)
           .where(
             and(
-              eq(cardPaymentAccount.cardAccountId, input.cardAccountId),
-              writableBy(ctx.scope, cardPaymentAccount.ownerId),
+              writableBy(ctx.scope, financialAccount.ownerId),
+              isNull(financialAccount.archivedAt),
+              inArray(financialAccount.type, ["checking", "savings"]),
+              eq(financialAccount.currency, card.currency),
             ),
-          );
-        if (!profile)
+          )
+          .orderBy(financialAccount.name),
+        ctx.db
+          .select({ statementDate: cardStatement.statementDate })
+          .from(cardStatement)
+          .where(
+            and(
+              eq(cardStatement.cardAccountId, card.id),
+              writableBy(ctx.scope, cardStatement.ownerId),
+            ),
+          ),
+      ]);
+      return {
+        currency: card.currency,
+        bankAccountId: banks.some((b) => b.id === bankAccountId)
+          ? bankAccountId
+          : null,
+        banks,
+        billedDates: bills.map((b) => b.statementDate),
+      };
+    }),
+
+  createStatement: protectedProcedure
+    .input(billInput({ cardAccountId: z.uuid() }))
+    .mutation(({ ctx, input }) =>
+      ctx.db.transaction(async (tx) => {
+        const bankId = await paymentBank(tx, ctx.scope, input.cardAccountId);
+        if (!bankId)
           throw new TRPCError({
             code: "BAD_REQUEST",
             message: "Link a payment bank to this card first",
@@ -353,32 +351,14 @@ export const planningRouter = createTRPCRouter({
           tx,
           ctx.scope,
           input.cardAccountId,
-          profile.bankAccountId,
+          bankId,
         );
-        const [current] = await tx
-          .select()
-          .from(cardPaymentAccount)
-          .where(
-            and(
-              eq(cardPaymentAccount.cardAccountId, card.id),
-              writableBy(ctx.scope, cardPaymentAccount.ownerId),
-            ),
-          );
-        if (current?.bankAccountId !== profile.bankAccountId)
+        if ((await paymentBank(tx, ctx.scope, card.id)) !== bankId)
           throw new TRPCError({
             code: "CONFLICT",
             message: "Payment bank changed; refresh and try again",
           });
-        const [row] = await tx
-          .insert(cardStatement)
-          .values({
-            ...input,
-            ownerId: ctx.scope.userId,
-            bankAccountId: profile.bankAccountId,
-            currency: card.currency,
-          })
-          .onConflictDoNothing()
-          .returning({ id: cardStatement.id });
+        const row = await recordCardBill(tx, ctx.scope, card, bankId, input);
         if (!row)
           throw new TRPCError({
             code: "CONFLICT",

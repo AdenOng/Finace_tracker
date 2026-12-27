@@ -11,6 +11,7 @@ import { ImportLineRemoval } from "~/components/imports/line-removal";
 import { ReviewCommitBar } from "~/components/imports/review/commit-bar";
 import { RowControls } from "~/components/imports/review/row-controls";
 import { ActivitySection } from "./review/activity-section";
+import { BillSection, useStatementBill } from "./review/bill-section";
 import { BalanceSection, HoldingsSection } from "./review/holdings-section";
 import { TransactionsSection } from "./review/transactions-section";
 import { Summary } from "~/components/imports/review/summary";
@@ -78,6 +79,8 @@ export function ImportReview({
   const balanceKey = JSON.stringify({ id, balanceCheck });
   const acknowledged = acknowledgedCheck === balanceKey;
 
+  const bill = useStatementBill(job, balanceCheck.closingBalance);
+
   const update = api.imports.updateRows.useMutation({
     onMutate: ({ ids, decision }) => {
       utils.imports.get.setData({ id }, (old) =>
@@ -124,6 +127,8 @@ export function ImportReview({
         utils.accounts.invalidate(),
         utils.spending.invalidate(),
         utils.portfolio.invalidate(),
+        utils.investments.invalidate(),
+        utils.planning.invalidate(),
       ]);
       router.refresh();
     },
@@ -473,6 +478,7 @@ export function ImportReview({
                 disabled={job.status !== "needs_review" || update.isPending}
                 onDecision={setDecision}
               />
+              <BillSection bill={bill} disabled={commit.isPending} />
             </>
           ) : (
             <>
@@ -507,6 +513,7 @@ export function ImportReview({
                   jobId: id,
                   asOf,
                   acknowledgeBalanceMismatch: acknowledged,
+                  bill: bill.input,
                 })
               }
               commitPending={commit.isPending}
@@ -514,6 +521,7 @@ export function ImportReview({
                 accepted.length === 0 ||
                 (balanceCheck.requiresAcknowledgment && !acknowledged) ||
                 undecided.length > 0 ||
+                bill.blocked ||
                 !asOf ||
                 update.isPending ||
                 editingAmount !== null ||
@@ -539,6 +547,7 @@ export function ImportReview({
             utils.accounts.invalidate(),
             utils.spending.invalidate(),
             utils.portfolio.invalidate(),
+            utils.investments.invalidate(),
           ]);
           router.refresh();
         }}
