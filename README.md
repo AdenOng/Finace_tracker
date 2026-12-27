@@ -153,7 +153,8 @@ that is off, then review and save as with any other import.
 - **Signs:** a card export that lists purchases as positive needs **Positive amounts are money
   out**, which is ticked when most amounts are positive.
 - **Balances:** a running-balance column gives the opening and closing balance, but only when every
-  line follows from the one before. Otherwise the import is saved without a balance check.
+  line follows from the one before. Otherwise, or when a one-day file could be read in two ways, the
+  import is saved without a balance check.
 - **Categories** come from your merchant rules, since no AI reads the lines.
 - The columns chosen for an account are remembered for its next file with the same layout.
 - A holdings file saves no cash balance; add it to the entry on the account afterwards.
@@ -183,13 +184,22 @@ orders or move money.
    ID and the token.
 
 Each sync appears under **Recent imports** as a report to review, with the same duplicate checks as a
-statement. A report with nothing new is dropped, and a newer report replaces one you have not reviewed
-yet.
+statement. A report with nothing new is dropped. A newer report replaces one you have not reviewed
+yet, unless the older one still has something the newer one leaves out. A line you skipped stays
+skipped in later reports, and an amount you corrected keeps your correction, until the broker changes
+that line itself.
 
 - **Fetch a report every day** checks about once a day. Interactive Brokers prepares these reports
   after the trading day ends, so they show the previous day.
-- **Save reports without asking** is off at first. When on, a report is saved straight away only if it
-  has no warnings and no possible duplicates; anything else waits for you.
+- **Save reports without asking** is off at first. When on, a report is saved straight away only if
+  nothing is left to check: no warnings, no possible duplicates, no change to a line you skipped or
+  corrected, and no entry for that day that you edited or imported yourself. Anything else waits for
+  you.
+- A report is refused when its account number does not end in the account's **last four digits**, so a
+  wrong Query ID cannot fill the wrong account. Without those digits, the first report always waits
+  for you, and saving it confirms the account for the next ones.
+- An entry stands for everything the account held. If a holding or a cash balance in the report cannot
+  be read, neither holdings nor cash are updated, and a warning says so.
 - If the token expires or the query needs a change, the connection says what to do and daily syncing
   pauses until you save it again or a sync works.
 - The token is encrypted with `APP_ENCRYPTION_KEY` and never shown again. Removing the connection
@@ -222,6 +232,9 @@ charge from your imported statements, and adds up what they have returned:
   in the latest entry before the sale is used when there is one; otherwise it builds up from the
   purchases on record. A sale whose cost is not on record (for example a holding bought before your
   first statement, or one after a split or a transfer in) is counted as left out, never guessed.
+- **Unrealised gain** starts from each account's latest entry and follows the trades made after it, so
+  shares you have since sold are not counted twice. A holding whose number or cost is no longer known,
+  or that has no price yet, is counted as left out.
 - **Overall return** is unrealised gain + realised gain + dividends and interest − fees and tax
   charged separately. It is an amount, not a yearly percentage.
 - Other currencies are converted at the latest exchange rate, not the rate on each day.
@@ -360,8 +373,10 @@ transactions: the same payee, account and direction every week, month or year. M
 three occurrences, weekly four and yearly two; a payment that has stopped drops off. Bills with a
 changing amount show their recent average. **Add** opens the recurring-item form filled in, so you can
 correct it before saving, and **Dismiss** hides a payment for good. Card subscriptions are listed for
-information only, because the forecast already counts them in the card's bill. Detection runs on your
-own server with fixed rules; nothing is sent to an AI provider.
+information only, because the forecast already counts them in the card's bill. A plan covers one
+payment, so several subscriptions with the same payee are added one by one. Payments in another
+currency than the account's are not listed, because plans are in the account's currency. Detection
+runs on your own server with fixed rules; nothing is sent to an AI provider.
 
 ### Is a credit-card bill paid off?
 
@@ -374,7 +389,8 @@ Use **Cash flow → Credit-card bills**, or open a credit-card account under **A
    When you import a card statement, its review screen offers to record the bill for you:
    the closing date, printed due date and closing balance are filled in for you to check, and
    the bank you choose becomes the card's payment bank. A due date that is not printed is never
-   worked out. The current account balance alone does not establish bill status.
+   worked out, and neither is the amount of a statement in another currency than the card's. The
+   current account balance alone does not establish bill status.
 3. Import or record the bank debit and matching card payment credit. Mark them as
    transfers and confirm their pair under **Spending → Transfers**. They remain
    excluded from spending totals.
@@ -516,14 +532,16 @@ Once a day the `backup` service (`docker/backup/`) writes to `./backups`, which 
 - `finfolio-uploads-YYYYMMDD-HHMMSS.tar.gz`: the uploaded statement files, on days they changed.
 
 **Admin → Data** lists them, downloads them (each download is logged) and can ask for one now; the
-service picks the request up within a minute. Files older than `BACKUP_RETENTION_DAYS` are removed,
-but the newest of each kind always stays.
+service picks the request up within a minute. Dumps older than `BACKUP_RETENTION_DAYS` are removed,
+but the newest always stays. A statement archive stays for as long as a remaining dump needs it.
 
 Every `BACKUP_VERIFY_DAYS` (7) the service restores the newest dump into a throwaway Postgres
 server inside its own container and counts what came back. The live database is not touched. A
 failed test shows on the admin status page.
 
-To restore, stop the app, load the database, unpack the statement files and start it again:
+To restore, stop the app, load the database, unpack the statement files and start it again. Use the
+last statement archive made at the same time as the dump or before it; it can be much older, because
+one is only made when the files change:
 
 ```bash
 docker compose stop app
