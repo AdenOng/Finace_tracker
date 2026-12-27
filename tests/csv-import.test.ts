@@ -174,6 +174,17 @@ test("card exports that print purchases as positive are turned around", () => {
     closingBalance: -45.4,
     closingBalanceDirection: "owed",
   });
+  // The same amount twice on one day could be a debt going up or a credit going down.
+  const sameDay = (second: string) =>
+    read(
+      `Date,Description,Amount,Balance
+2026-10-01,Cafe,-10,110
+2026-10-01,Cafe,${second}
+`,
+      "credit_card",
+    ).extraction.closingBalance;
+  expect(sameDay("-10,120")).toBeNull();
+  expect(sameDay("-20,130")).toBe(-130);
   const marked = read(
     "Date,Details,Amount,DR/CR\n2026-10-01,A,5,DR\n2026-10-02,B,7,CR\n",
     "credit_card",

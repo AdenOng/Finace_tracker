@@ -927,7 +927,9 @@ export function applyMapping(
 
 /**
  * Opening and closing balances from a running-balance column. They are only trusted when every
- * line follows from the one before, oldest first or newest first; a gap means lines are missing.
+ * line follows from the one before; a gap means lines are missing. The dates say whether the file
+ * runs oldest or newest first. A single-day file can fit both ways, and equal amounts on a card
+ * then look the same as a debt or a credit, so balances that could be read in two ways are left out.
  */
 function runningBalance(
   transactions: ExtractedTransaction[],
@@ -946,24 +948,35 @@ function runningBalance(
     amount: new Decimal(t.amount),
     balance: balances[i]!,
   }));
-  for (const ordered of [lines, [...lines].reverse()]) {
+  const dayOf = (t: ExtractedTransaction) => t.postedDate ?? t.date;
+  const span = dayOf(transactions.at(-1)!).localeCompare(
+    dayOf(transactions[0]!),
+  );
+  const oldestFirst = span >= 0 ? [lines] : [];
+  const newestFirst = span <= 0 ? [[...lines].reverse()] : [];
+  const readings = [...oldestFirst, ...newestFirst].flatMap((ordered) =>
     // Card exports may print what is owed as a positive balance.
-    for (const sign of card ? [1, -1] : [1]) {
-      const follows = ordered.every(
-        (line, i) =>
-          i === 0 ||
-          ordered[i - 1]!.balance.times(sign)
-            .plus(line.amount)
-            .equals(line.balance.times(sign)),
-      );
-      if (follows) {
-        const first = ordered[0]!;
-        return {
-          opening: first.balance.times(sign).minus(first.amount),
-          closing: ordered.at(-1)!.balance.times(sign),
-        };
-      }
-    }
-  }
-  return null;
+    (card ? [1, -1] : [1])
+      .filter((sign) =>
+        ordered.every(
+          (line, i) =>
+            i === 0 ||
+            ordered[i - 1]!.balance.times(sign)
+              .plus(line.amount)
+              .equals(line.balance.times(sign)),
+        ),
+      )
+      .map((sign) => ({
+        opening: ordered[0]!.balance.times(sign).minus(ordered[0]!.amount),
+        closing: ordered.at(-1)!.balance.times(sign),
+      })),
+  );
+  const [reading] = readings;
+  return reading &&
+    readings.every(
+      (r) =>
+        r.opening.equals(reading.opening) && r.closing.equals(reading.closing),
+    )
+    ? reading
+    : null;
 }
