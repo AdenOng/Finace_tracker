@@ -4,6 +4,7 @@ import { workspacesRouter } from "./routers/workspaces";
 import { createCallerFactory, createTRPCRouter } from "~/server/api/trpc";
 import { accountsRouter } from "./routers/accounts";
 import { adminRouter } from "./routers/admin";
+import { brokersRouter } from "./routers/brokers";
 import { catalogRouter } from "./routers/catalog";
 import { investmentsRouter } from "./routers/investments";
 import { portfolioRouter } from "./routers/portfolio";
@@ -27,6 +28,7 @@ export const appRouter = createTRPCRouter({
   merchantRules: merchantRulesRouter,
   reconciliation: reconciliationRouter,
   imports: importsRouter,
+  brokers: brokersRouter,
   admin: adminRouter,
   passwordReset: passwordResetRouter,
 });

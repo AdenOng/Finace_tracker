@@ -409,5 +409,42 @@ const imports: Translation<typeof en> = {
     chooseBank: "选择银行账户",
     incomplete: "请检查日期、金额和银行账户。到期还款日必须晚于对账单日期。",
   },
+  brokers: {
+    title: "券商同步",
+    description:
+      "Finfolio 可以每天从 Interactive Brokers 获取一次你的买卖交易、股息和持仓，无需再上传对账单。",
+    connect: "连接 Interactive Brokers",
+    connectAndSync: "连接并同步",
+    editTitle: message<[account: string]>("{0} 的连接"),
+    drawerDescription: "此连接只能读取报告，不能下单，也不能转移资金。",
+    setUp: "如何获取查询 ID 和令牌",
+    steps: {
+      open: "在 Interactive Brokers Client Portal 中打开 Performance & Reports，然后进入 Flex Queries。",
+      create:
+        "仅为这一个账户新建一个 Activity Flex Query。添加以下部分并选中全部字段：Open Positions（Summary）、Cash Report、Trades（Executions）、Cash Transactions（Detail）、Transfers 和 Corporate Actions。",
+      format:
+        "将格式设为 XML，期间设为 Last 30 Calendar Days，日期格式设为 yyyyMMdd，然后保存。查询 ID 显示在该查询旁边。",
+      token:
+        "在同一页面打开 Flex Web Service 设置并启用它，然后创建有效期为 1 年的令牌。新令牌会取代原有令牌，如有其他应用在使用，也需要一并更新。",
+    },
+    account: "账户",
+    queryId: "查询 ID",
+    token: "Flex Web Service 令牌",
+    tokenHint: "令牌会加密保存，之后不再显示。",
+    tokenKept: "留空则继续使用已保存的令牌。",
+    autoSync: "每天获取报告",
+    autoSyncHint: "关闭后，只在你点击“立即同步”时同步。",
+    autoSave: "直接保存报告，无需确认",
+    autoSaveHint:
+      "仅在没有警告且没有疑似重复的记录时直接保存，否则报告会等待你审核。",
+    daily: "每天同步",
+    byHand: "仅手动同步",
+    syncNow: "立即同步",
+    syncing: "正在同步…",
+    lastSynced: message<[time: string]>("上次同步：{0}"),
+    neverSynced: "尚未同步",
+    needsAttention: "需要处理",
+    confirmRemove: "确定删除令牌？",
+  },
 };
 export default imports;

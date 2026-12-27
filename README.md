@@ -97,6 +97,7 @@ using the same database and encrypted provider credentials. The Compose project 
 | Daily FX conversion, combined net worth and investment account totals                                                                                                                                         | Done  |
 | Hourly market prices for stocks, ETFs and crypto                                                                                                                                                              | Done  |
 | Hide amounts: app-wide switch plus a per-card eye to show or hide one card                                                                                                                                    | Done  |
+| Broker sync: Interactive Brokers through Flex Queries. Built from their documentation and simulated reports; not yet tried with a real account                                                                | Done  |
 | Broker sync (Longbridge OpenAPI, moomoo OpenD)                                                                                                                                                                | Later |
 
 The full database schema for the later phases already exists (`src/server/db/schema`).
@@ -161,6 +162,36 @@ OPENCODE_SERVER_PASSWORD=<from .env> opencode serve --hostname 127.0.0.1 --port 
 
 Compose installs opencode `OPENCODE_VERSION` (default 1.19.3, matching `@opencode-ai/sdk`).
 Bump both together.
+
+### Interactive Brokers sync
+
+An investment account can fetch its own reports from Interactive Brokers, so there is nothing to
+upload. The connection uses their Flex Web Service, which can only read reports. It cannot place
+orders or move money.
+
+1. In the Client Portal, open **Performance & Reports → Flex Queries** and create an **Activity Flex
+   Query** for one account, with every field of these sections: Open Positions (Summary), Cash Report,
+   Trades (Executions), Cash Transactions (Detail), Transfers and Corporate Actions. Choose format
+   **XML**, period **Last 30 Calendar Days** and date format **yyyyMMdd**.
+2. On the same page, turn on the **Flex Web Service** and create a token that lasts one year. Creating
+   a new token cancels the previous one.
+3. In Finfolio, open **Imports → Connect Interactive Brokers**, choose the account and paste the Query
+   ID and the token.
+
+Each sync appears under **Recent imports** as a report to review, with the same duplicate checks as a
+statement. A report with nothing new is dropped, and a newer report replaces one you have not reviewed
+yet.
+
+- **Fetch a report every day** checks about once a day. Interactive Brokers prepares these reports
+  after the trading day ends, so they show the previous day.
+- **Save reports without asking** is off at first. When on, a report is saved straight away only if it
+  has no warnings and no possible duplicates; anything else waits for you.
+- If the token expires or the query needs a change, the connection says what to do and daily syncing
+  pauses until you save it again or a sync works.
+- The token is encrypted with `APP_ENCRYPTION_KEY` and never shown again. Removing the connection
+  deletes it; what was imported stays.
+
+If there is a gap of more than 30 days between syncs, upload a statement for the missing dates.
 
 ## Checking statements and organizing spending
 
@@ -540,7 +571,8 @@ holdings in that entry were already held, and marks those days as backfilled, be
 dates and cost prices are unknown. Price lookups follow the market data switch. Every 5 minutes,
 imports a restart interrupted are marked failed so their owner can read them again, and uploads
 that never started reading are started.
-With email set up, a daily run sends the review reminders described above.
+Every hour, [Interactive Brokers connections](#interactive-brokers-sync) that were last tried about a
+day ago are synced. With email set up, a daily run sends the review reminders described above.
 
 ## Architecture
 
@@ -561,6 +593,7 @@ src/
       accounts/            Ownership checks shared by the finance routers
       portfolio/           Holdings loading, valuation, FX conversion and snapshot writes
       imports/             Upload storage, background extraction runner, staging and dedupe
+      brokers/             Interactive Brokers reports: fetching, reading and staging them
     api/routers/           tRPC routers: accounts, portfolio (holdings, net worth),
                            spending (transactions), imports (review and commit),
                            catalog, settings, admin/*

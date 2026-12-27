@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { InstitutionMark } from "~/components/accounts/institution-mark";
+import { BrokerConnections } from "~/components/imports/broker-connections";
 import { CsvMappingDrawer } from "~/components/imports/csv-mapping";
 import { ImportStatus, isReading } from "~/components/imports/import-status";
 import { Button } from "~/components/ui/button";
@@ -326,6 +327,8 @@ export function ImportsView({
           </div>
         </div>
       </section>
+
+      <BrokerConnections accounts={accounts} />
 
       <Section
         title={t.imports.importsView.recentImports}

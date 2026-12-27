@@ -18,6 +18,7 @@ import {
 import { id, timestamps } from "./_columns";
 import { llmProvider } from "./ai";
 import { user } from "./auth";
+import { brokerConnection } from "./broker";
 import { institution } from "./catalog";
 import { financialAccount } from "./finance";
 import type { CsvMapping } from "../../../lib/csv-import";
@@ -54,6 +55,11 @@ export const document = pgTable(
     kind: documentKind("kind").default("other").notNull(),
     /** What each column of a CSV means, as confirmed at upload (see src/lib/csv-import.ts). */
     csvMapping: jsonb("csv_mapping").$type<CsvMapping>(),
+    /** The broker this was synced from. Only what was read is kept, never the report itself. */
+    brokerConnectionId: uuid("broker_connection_id").references(
+      () => brokerConnection.id,
+      { onDelete: "set null" },
+    ),
     periodStart: date("period_start"),
     periodEnd: date("period_end"),
     /** Set when the stored file was deleted by the retention policy; the row stays for dedupe. */

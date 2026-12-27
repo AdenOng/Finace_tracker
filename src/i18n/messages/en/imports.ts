@@ -467,5 +467,43 @@ const imports = {
     incomplete:
       "Check the dates, the amount and the bank account. The due date must be after the statement date.",
   },
+  brokers: {
+    title: "Broker sync",
+    description:
+      "Finfolio can fetch your trades, dividends and holdings from Interactive Brokers once a day, so you don't have to upload statements.",
+    connect: "Connect Interactive Brokers",
+    connectAndSync: "Connect and sync",
+    editTitle: message<[account: string]>("Connection for {0}"),
+    drawerDescription:
+      "The connection can only read reports. It can't trade or move money.",
+    setUp: "How to get a query ID and token",
+    steps: {
+      open: "In the Interactive Brokers Client Portal, open Performance & Reports, then Flex Queries.",
+      create:
+        "Create an Activity Flex Query for this one account. Add the sections Open Positions (Summary), Cash Report, Trades (Executions), Cash Transactions (Detail), Transfers and Corporate Actions, with every field selected.",
+      format:
+        "Set the format to XML, the period to Last 30 Calendar Days and the date format to yyyyMMdd, then save. The query ID is shown next to the query.",
+      token:
+        "On the same page, open the Flex Web Service settings and turn it on. Create a token that lasts 1 year. A new token replaces the one you had, so update other apps that use it.",
+    },
+    account: "Account",
+    queryId: "Query ID",
+    token: "Flex Web Service token",
+    tokenHint: "It's stored encrypted and never shown again.",
+    tokenKept: "Leave empty to keep the saved token.",
+    autoSync: "Fetch a report every day",
+    autoSyncHint: "Turn this off to sync only when you press Sync now.",
+    autoSave: "Save reports without asking",
+    autoSaveHint:
+      "Only when there are no warnings and nothing looks like a duplicate. Otherwise the report waits for your review.",
+    daily: "Every day",
+    byHand: "Only when you sync",
+    syncNow: "Sync now",
+    syncing: "Syncing…",
+    lastSynced: message<[time: string]>("Synced {0}"),
+    neverSynced: "Not synced yet",
+    needsAttention: "Needs attention",
+    confirmRemove: "Forget the token?",
+  },
 };
 export default imports;

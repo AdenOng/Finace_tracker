@@ -5,6 +5,7 @@ import { llmProvider } from "~/server/db/schema";
 import { loadInstanceSettings } from "~/server/lib/instance-settings";
 import { cachedInstanceSettings } from "~/server/lib/instance-settings-cache";
 import { checkProvider } from "~/server/modules/llm/routing";
+import { syncDueConnections } from "~/server/modules/brokers/sync";
 import { purgeOldDocuments } from "~/server/modules/imports/retention";
 import { sendReviewReminders } from "~/server/modules/imports/reminders";
 import { recoverImportJobs } from "~/server/modules/imports/runner";
@@ -85,6 +86,16 @@ const tasks: Task[] = [
         console.log(
           `[scheduler] reminded ${result.emails} people about ${result.imports} imports`,
         );
+    },
+  },
+  {
+    // Each connection is due about once a day; checking hourly also catches up after downtime.
+    name: "broker sync",
+    every: HOUR,
+    firstAfter: 7 * MINUTE,
+    run: async () => {
+      const synced = await syncDueConnections(db);
+      if (synced) console.log(`[scheduler] synced ${synced} brokers`);
     },
   },
   {

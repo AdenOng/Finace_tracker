@@ -162,6 +162,13 @@
       "when": 1798380845140,
       "tag": "0022_recurring_dismissals",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798381171396,
+      "tag": "0023_broker_connections",
+      "breakpoints": true
     }
   ]
 }
