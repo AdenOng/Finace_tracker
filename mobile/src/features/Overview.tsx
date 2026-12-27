@@ -90,7 +90,9 @@ export function Overview() {
     <Page
       header={<TopBar />}
       refresh={refresh}
-      refreshing={q.isRefetching || history.isRefetching || thisMonth.isRefetching}
+      refreshing={
+        q.isRefetching || history.isRefetching || thisMonth.isRefetching
+      }
     >
       <Status
         pending={q.isPending}
@@ -123,8 +125,8 @@ export function Overview() {
             hidden
               ? "••••"
               : d.total && !new Decimal(d.total).isZero()
-              ? `${part.div(d.total).times(100).toFixed(0)}%`
-              : "—";
+                ? `${part.div(d.total).times(100).toFixed(0)}%`
+                : "—";
           const accounts = (n: number) => `${n} account${n === 1 ? "" : "s"}`;
           const investmentIncomplete = investing.some(
             (a) => a.unconverted.length > 0 || a.unpriced > 0,
@@ -154,9 +156,7 @@ export function Overview() {
               institution={a.institutionName}
               type={a.type}
               asOf={a.asOf}
-              amounts={
-                a.total === null ? [] : [money(a.total, false, false)]
-              }
+              amounts={a.total === null ? [] : [money(a.total, false, false)]}
               negative={!!a.total && new Decimal(a.total).isNegative()}
               warning={
                 a.unpriced > 0
@@ -275,7 +275,9 @@ export function Overview() {
                       <NetWorthChart
                         history={history.data.points}
                         current={
-                          recorded && d.total !== null ? { total: d.total, partial } : null
+                          recorded && d.total !== null
+                            ? { total: d.total, partial }
+                            : null
                         }
                         date={date}
                         currency={d.currency}
@@ -512,7 +514,8 @@ export function SpendingSheet({
   month: string;
   summary: Summary | undefined;
   previous: Summary | undefined;
-  categories: { id: string; name: string; parentId: string | null }[] | undefined;
+  categories:
+    { id: string; name: string; parentId: string | null }[] | undefined;
   pending: boolean;
   error: { message: string } | null;
   retry: () => void;
@@ -552,10 +555,14 @@ export function SpendingSheet({
     }))
     .sort((a, b) => b.spent.comparedTo(a.spent));
   const shown = ranked.slice(0, 6);
-  const rest = ranked.slice(6).reduce((t, r) => t.plus(r.spent), new Decimal(0));
+  const rest = ranked
+    .slice(6)
+    .reduce((t, r) => t.plus(r.spent), new Decimal(0));
   const bars = [
     ...shown,
-    ...(rest.isZero() ? [] : [{ id: "rest", name: "Everything else", spent: rest }]),
+    ...(rest.isZero()
+      ? []
+      : [{ id: "rest", name: "Everything else", spent: rest }]),
   ].map((c) => ({ ...c, display: money(c.spent.toFixed(2)) }));
 
   return (
@@ -576,7 +583,12 @@ export function SpendingSheet({
         <Notice tone="error">
           <Text style={[styles.text, { fontSize: 14 }]}>{error.message}</Text>
           <View style={{ alignSelf: "flex-start" }}>
-            <Button title="Try again" size="sm" variant="secondary" onPress={retry} />
+            <Button
+              title="Try again"
+              size="sm"
+              variant="secondary"
+              onPress={retry}
+            />
           </View>
         </Notice>
       ) : (

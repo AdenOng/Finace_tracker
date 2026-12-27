@@ -26,10 +26,18 @@ export function totp(secret: string) {
     .padStart(6, "0");
 }
 
-export async function createMobileBackend(origin = "http://localhost:3100", options: {
-  fixtureAi?: boolean;
-  liveAi?: { url: string; model: string; username: string; password?: string };
-} = {}) {
+export async function createMobileBackend(
+  origin = "http://localhost:3100",
+  options: {
+    fixtureAi?: boolean;
+    liveAi?: {
+      url: string;
+      model: string;
+      username: string;
+      password?: string;
+    };
+  } = {},
+) {
   const uploads = await mkdtemp(join(tmpdir(), "finfolio-mobile-test-"));
   const setupToken = randomBytes(32).toString("hex");
   // Override sensitive config BEFORE importing env/auth/router modules. No .env writes.
@@ -59,7 +67,8 @@ export async function createMobileBackend(origin = "http://localhost:3100", opti
     process.env.OPENCODE_URL = options.liveAi.url;
     process.env.OPENCODE_DEFAULT_MODEL = options.liveAi.model;
     process.env.OPENCODE_SERVER_USERNAME = options.liveAi.username;
-    if (options.liveAi.password) process.env.OPENCODE_SERVER_PASSWORD = options.liveAi.password;
+    if (options.liveAi.password)
+      process.env.OPENCODE_SERVER_PASSWORD = options.liveAi.password;
   }
   const engine = new PGlite();
   const db = drizzle(engine, { schema });
@@ -68,19 +77,31 @@ export async function createMobileBackend(origin = "http://localhost:3100", opti
   const pending = new Set<Promise<unknown>>();
   const next = await import("next/server");
   // Next's after() request lifecycle is supplied only inside this disposable Bun process.
-  await mock.module("next/server", () => ({ ...next, after: (callback: () => unknown) => {
-    const task = Promise.resolve().then(callback);
-    pending.add(task);
-    void task.catch(() => undefined).finally(() => pending.delete(task));
-  } }));
+  await mock.module("next/server", () => ({
+    ...next,
+    after: (callback: () => unknown) => {
+      const task = Promise.resolve().then(callback);
+      pending.add(task);
+      void task.catch(() => undefined).finally(() => pending.delete(task));
+    },
+  }));
   if (options.fixtureAi) {
     const llm = await import("../../src/server/modules/llm");
     const { mobileStatement } = await import("./mobile-statement");
     const adapter: LlmAdapter = {
-      listModels: async () => [{ id: "fixture/statement", name: "Synthetic extraction fixture" }],
-      generateStructured: async (request) => ({ output: request.schema.parse(mobileStatement()), model: "fixture/statement", usage: {} }),
+      listModels: async () => [
+        { id: "fixture/statement", name: "Synthetic extraction fixture" },
+      ],
+      generateStructured: async (request) => ({
+        output: request.schema.parse(mobileStatement()),
+        model: "fixture/statement",
+        usage: {},
+      }),
     };
-    await mock.module("~/server/modules/llm", () => ({ ...llm, createLlmAdapter: () => adapter }));
+    await mock.module("~/server/modules/llm", () => ({
+      ...llm,
+      createLlmAdapter: () => adapter,
+    }));
   }
   await mock.module("~/server/lib/mailer", () => ({
     isEmailConfigured: () => false,
@@ -98,11 +119,18 @@ export async function createMobileBackend(origin = "http://localhost:3100", opti
     db as unknown as Parameters<typeof seedCatalog>[0],
     await loadPresetPack({ presetId: "sg" }),
   );
-  if (options.fixtureAi || options.liveAi) await db.insert(schema.llmProvider).values({
-    name: options.fixtureAi ? "Synthetic extraction fixture" : "Live isolated import test",
-    kind: "opencode", isDefault: true, isEnabled: true, supportsVision: true,
-    baseUrl: options.liveAi?.url ?? "http://127.0.0.1:1", defaultModel: options.liveAi?.model ?? "fixture/statement",
-  });
+  if (options.fixtureAi || options.liveAi)
+    await db.insert(schema.llmProvider).values({
+      name: options.fixtureAi
+        ? "Synthetic extraction fixture"
+        : "Live isolated import test",
+      kind: "opencode",
+      isDefault: true,
+      isEnabled: true,
+      supportsVision: true,
+      baseUrl: options.liveAi?.url ?? "http://127.0.0.1:1",
+      defaultModel: options.liveAi?.model ?? "fixture/statement",
+    });
   const { auth } = await import("../../src/server/auth/config");
   const { GET: trpc } = await import("../../src/app/api/trpc/[trpc]/route");
   const { GET: health } = await import("../../src/app/api/health/route");
@@ -117,7 +145,8 @@ export async function createMobileBackend(origin = "http://localhost:3100", opti
     async fetch(request: Request) {
       const path = new URL(request.url).pathname;
       if (path === "/api/health") return health();
-      if (path === "/api/imports" && request.method === "POST") return upload(request);
+      if (path === "/api/imports" && request.method === "POST")
+        return upload(request);
       if (path.startsWith("/api/auth/")) return auth.handler(request);
       if (path.startsWith("/api/trpc/"))
         return trpc(request as Parameters<typeof trpc>[0]);

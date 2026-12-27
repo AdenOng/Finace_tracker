@@ -3,11 +3,25 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, exists, inArray, isNull, lte, ne, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  sql,
+} from "drizzle-orm";
 import type { z } from "zod";
 
 import { accountGroupOf, holdsSecurities } from "~/lib/accounts";
-import { checkImportBalance, type BalanceSummary } from "~/lib/import-balance-check";
+import {
+  checkImportBalance,
+  type BalanceSummary,
+} from "~/lib/import-balance-check";
 import type { Database } from "~/server/db";
 import {
   accountSnapshot,
@@ -21,11 +35,11 @@ import {
 } from "~/server/db/schema";
 import { type AccessScope, writableBy } from "~/server/lib/access";
 import { requireWritableAccount } from "~/server/modules/accounts/ownership";
+import { stagedSchemas, type StagedKind } from "~/server/modules/imports/rows";
 import {
-  stagedSchemas,
-  type StagedKind,
-} from "~/server/modules/imports/rows";
-import { snapshotInput, writeSnapshot } from "~/server/modules/portfolio/snapshots";
+  snapshotInput,
+  writeSnapshot,
+} from "~/server/modules/portfolio/snapshots";
 import {
   classifyTransaction,
   loadClassificationCategories,
@@ -196,8 +210,7 @@ export async function commitImportJob(
         ...r,
         data: stagedSchemas[r.kind].parse(r.data),
         recorded: matchedIds.has(r.matchedRecordId ?? ""),
-        recordedTransaction:
-          recordedById.get(r.matchedRecordId ?? "") ?? null,
+        recordedTransaction: recordedById.get(r.matchedRecordId ?? "") ?? null,
       })),
     });
     if (

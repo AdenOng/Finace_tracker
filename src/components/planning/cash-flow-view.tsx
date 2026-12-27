@@ -79,7 +79,10 @@ export function CashFlowView() {
   if (!data)
     return (
       <div className="space-y-4">
-        <CardSkeleton rows={4} label={t.planning.cashFlowView.loadingCashFlow} />
+        <CardSkeleton
+          rows={4}
+          label={t.planning.cashFlowView.loadingCashFlow}
+        />
         <CardSkeleton rows={3} />
       </div>
     );

@@ -90,8 +90,8 @@ export function Provider({ children }: React.PropsWithChildren) {
         </View>
         <PaperCard>
           <AuthHeading title="Connect your Finfolio">
-            Enter the address you use to open Finfolio, without a page path.
-            Use HTTPS for a secure connection.
+            Enter the address you use to open Finfolio, without a page path. Use
+            HTTPS for a secure connection.
           </AuthHeading>
           {!!error && <Notice tone="error">{error}</Notice>}
           <Field

@@ -38,5 +38,14 @@
     "**/*.js",
     ".next/types/**/*.ts"
   ],
-  "exclude": ["node_modules", "generated", "mobile", ".tmp", "backups", "data", "test-results", "dist"]
+  "exclude": [
+    "node_modules",
+    "generated",
+    "mobile",
+    ".tmp",
+    "backups",
+    "data",
+    "test-results",
+    "dist"
+  ]
 }

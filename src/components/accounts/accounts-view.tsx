@@ -289,7 +289,9 @@ function AccountTable({
               {r.unpriced > 0 || archived ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   {r.unpriced > 0 ? (
-                    <Tag tone="warn">{t.accounts.view.unpriced(r.unpriced)}</Tag>
+                    <Tag tone="warn">
+                      {t.accounts.view.unpriced(r.unpriced)}
+                    </Tag>
                   ) : null}
                   {archived ? (
                     <Button
@@ -308,74 +310,77 @@ function AccountTable({
         ))}
       </ul>
       <Table className="hidden sm:block">
-      <thead>
-        <tr>
-          <Th>{t.accounts.view.account}</Th>
-          <Th>{institution}</Th>
-          <Th className="text-right">{value}</Th>
-          <Th className="text-right">{t.accounts.view.asOf}</Th>
-          {archived ? (
-            <Th className="text-right">
-              <span className="sr-only">{t.accounts.view.actions}</span>
-            </Th>
-          ) : null}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <Tr key={r.id}>
-            <Td>
-              <span className="flex items-center gap-3">
-                <InstitutionMark
-                  institutionKey={r.institutionKey}
-                  name={r.institutionName ?? r.name}
-                  className="size-9"
-                />
-                <span>
-                  <Link
-                    href={`/accounts/${r.id}`}
-                    className="font-semibold hover:underline hover:underline-offset-4"
-                  >
-                    {r.name}
-                  </Link>
-                  {r.last4 ? (
-                    <span className="figures text-ink-3 ml-1.5 text-[13px]">
-                      ··{r.last4}
-                    </span>
-                  ) : null}
-                  <span className="text-ink-3 block text-[12px]">
-                    {t.common.accountTypes[r.type]}
-                    {r.unpriced > 0 ? (
-                      <Tag tone="warn" className="ml-2">
-                        {t.accounts.view.unpriced(r.unpriced)}
-                      </Tag>
+        <thead>
+          <tr>
+            <Th>{t.accounts.view.account}</Th>
+            <Th>{institution}</Th>
+            <Th className="text-right">{value}</Th>
+            <Th className="text-right">{t.accounts.view.asOf}</Th>
+            {archived ? (
+              <Th className="text-right">
+                <span className="sr-only">{t.accounts.view.actions}</span>
+              </Th>
+            ) : null}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <Tr key={r.id}>
+              <Td>
+                <span className="flex items-center gap-3">
+                  <InstitutionMark
+                    institutionKey={r.institutionKey}
+                    name={r.institutionName ?? r.name}
+                    className="size-9"
+                  />
+                  <span>
+                    <Link
+                      href={`/accounts/${r.id}`}
+                      className="font-semibold hover:underline hover:underline-offset-4"
+                    >
+                      {r.name}
+                    </Link>
+                    {r.last4 ? (
+                      <span className="figures text-ink-3 ml-1.5 text-[13px]">
+                        ··{r.last4}
+                      </span>
                     ) : null}
+                    <span className="text-ink-3 block text-[12px]">
+                      {t.common.accountTypes[r.type]}
+                      {r.unpriced > 0 ? (
+                        <Tag tone="warn" className="ml-2">
+                          {t.accounts.view.unpriced(r.unpriced)}
+                        </Tag>
+                      ) : null}
+                    </span>
                   </span>
                 </span>
-              </span>
-            </Td>
-            <Td className="text-ink-2">{r.institutionName ?? "—"}</Td>
-            <Td className="text-right font-mono text-[13px]">
-              <Amounts totals={r.totals} empty={t.accounts.view.notRecorded} />
-            </Td>
-            <Td className="text-ink-2 text-right">
-              <BalanceDate asOf={r.asOf} />
-            </Td>
-            {archived ? (
-              <Td className="text-right">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  loading={restoring === r.id}
-                  onClick={() => onRestore(r.id)}
-                >
-                  {t.accounts.view.restore}
-                </Button>
               </Td>
-            ) : null}
-          </Tr>
-        ))}
-      </tbody>
+              <Td className="text-ink-2">{r.institutionName ?? "—"}</Td>
+              <Td className="text-right font-mono text-[13px]">
+                <Amounts
+                  totals={r.totals}
+                  empty={t.accounts.view.notRecorded}
+                />
+              </Td>
+              <Td className="text-ink-2 text-right">
+                <BalanceDate asOf={r.asOf} />
+              </Td>
+              {archived ? (
+                <Td className="text-right">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={restoring === r.id}
+                    onClick={() => onRestore(r.id)}
+                  >
+                    {t.accounts.view.restore}
+                  </Button>
+                </Td>
+              ) : null}
+            </Tr>
+          ))}
+        </tbody>
       </Table>
     </>
   );

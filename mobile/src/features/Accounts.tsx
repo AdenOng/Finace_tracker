@@ -65,7 +65,8 @@ const GROUPS: { group: AccountGroup; description: string; empty: string }[] = [
     group: "cpf_srs",
     description:
       "Retirement money you can't spend yet. Shown apart on the overview.",
-    empty: "Add your CPF balances, or an SRS account with your bank or platform.",
+    empty:
+      "Add your CPF balances, or an SRS account with your bank or platform.",
   },
 ];
 
@@ -124,7 +125,10 @@ export function Accounts({
               const items = visible.filter(
                 (a) => accountGroupOf(a.type) === g.group,
               );
-              if (!items.length && (filter === "archived" || g.group === "cpf_srs"))
+              if (
+                !items.length &&
+                (filter === "archived" || g.group === "cpf_srs")
+              )
                 return null;
               return (
                 <Section
@@ -270,15 +274,17 @@ export function AccountDetail({
         <>
           <View style={[styles.row, { justifyContent: "flex-start" }]}>
             <InstitutionMark name={a.institutionName ?? a.name} size={48} />
-            <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+            <View
+              style={{ flexDirection: "row", gap: 8, alignItems: "center" }}
+            >
               <Tag tone="outline">{groupLabels[group]}</Tag>
               {a.currency && <Tag>{a.currency}</Tag>}
             </View>
           </View>
           {a.archivedAt && (
             <Notice tone="warn">
-              This account is archived. It is left out of your totals until
-              you restore it on the web.
+              This account is archived. It is left out of your totals until you
+              restore it on the web.
             </Notice>
           )}
           <Section title={investments ? "Value" : "Balance"}>
@@ -318,7 +324,11 @@ export function AccountDetail({
                 }
                 action={
                   <Button
-                    title={investments ? "Record holdings on the web" : "Record balance on the web"}
+                    title={
+                      investments
+                        ? "Record holdings on the web"
+                        : "Record balance on the web"
+                    }
                     variant="secondary"
                     icon="external-link"
                     onPress={() =>
@@ -351,13 +361,17 @@ export function AccountDetail({
                       <Text style={[styles.figure, { fontSize: 13 }]}>
                         {p.symbol}
                         {!!p.exchange && (
-                          <Text style={{ color: colors.ink3, fontWeight: "400" }}>
+                          <Text
+                            style={{ color: colors.ink3, fontWeight: "400" }}
+                          >
                             {" · " + p.exchange}
                           </Text>
                         )}
                       </Text>
                       <Text numberOfLines={1} style={styles.muted}>
-                        {p.name ?? assetClassLabels[p.assetClass] ?? p.assetClass}
+                        {p.name ??
+                          assetClassLabels[p.assetClass] ??
+                          p.assetClass}
                       </Text>
                     </View>
                     <View style={{ alignItems: "flex-end", gap: 2 }}>
@@ -465,14 +479,18 @@ function AccountTransactions({ accountId }: { accountId: string }) {
         retry={() => void q.refetch()}
       />
       {q.data?.length === 0 && (
-        <Text style={styles.muted}>Nothing recorded for {formatMonth(month)}.</Text>
+        <Text style={styles.muted}>
+          Nothing recorded for {formatMonth(month)}.
+        </Text>
       )}
       {!!q.data?.length && (
         <View>
           {q.data.map((t, i) => (
             <View
               key={t.id}
-              style={i > 0 && { borderTopWidth: 1, borderTopColor: colors.line }}
+              style={
+                i > 0 && { borderTopWidth: 1, borderTopColor: colors.line }
+              }
             >
               <TransactionRow {...t} accountName={null} hidden={hidden} />
             </View>

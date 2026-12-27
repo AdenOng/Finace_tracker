@@ -128,9 +128,13 @@ export function createAnthropicAdapter(config: LlmProviderConfig): LlmAdapter {
     config,
     (id) => provider(id),
     (signal) =>
-      fetchModelList(`${baseURL}/models`, {
-        "x-api-key": config.apiKey ?? "",
-        "anthropic-version": "2023-06-01",
-      }, signal),
+      fetchModelList(
+        `${baseURL}/models`,
+        {
+          "x-api-key": config.apiKey ?? "",
+          "anthropic-version": "2023-06-01",
+        },
+        signal,
+      ),
   );
 }

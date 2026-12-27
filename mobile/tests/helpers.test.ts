@@ -24,7 +24,9 @@ describe("trusted server origins", () => {
       "https://finance.example.com",
     );
     expect(normalizeServer("10.0.2.2:3100", true)).toBe("http://10.0.2.2:3100");
-    expect(normalizeServer("localhost:3000", true)).toBe("http://localhost:3000");
+    expect(normalizeServer("localhost:3000", true)).toBe(
+      "http://localhost:3000",
+    );
     // Without a development build, a bare local host still means HTTPS.
     expect(normalizeServer("10.0.2.2:3100")).toBe("https://10.0.2.2:3100");
     expect(() => normalizeServer("not a server")).toThrow(

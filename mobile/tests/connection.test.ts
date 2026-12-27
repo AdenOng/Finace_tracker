@@ -23,7 +23,13 @@ test("connection probes omit credentials and reject unhealthy or unrelated serve
   await expect(
     checkConnection("https://example.test", fake(200, { ok: true })),
   ).rejects.toThrow("healthy Finfolio");
-  await expect(checkConnection("https://example.test", (async () => new Response("<html>Wrong server</html>")) as unknown as typeof fetch)).rejects.toThrow("healthy Finfolio");
+  await expect(
+    checkConnection(
+      "https://example.test",
+      (async () =>
+        new Response("<html>Wrong server</html>")) as unknown as typeof fetch,
+    ),
+  ).rejects.toThrow("healthy Finfolio");
   await expect(
     checkConnection("https://example.test", (async () => {
       throw new TypeError("offline");

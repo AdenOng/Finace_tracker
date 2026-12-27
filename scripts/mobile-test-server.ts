@@ -15,15 +15,20 @@ if (!["127.0.0.1", "0.0.0.0"].includes(hostname))
   throw new Error("MOBILE_TEST_HOST must be 127.0.0.1 or 0.0.0.0");
 const origin = `http://localhost:${port}`;
 const aiMode = process.env.MOBILE_TEST_AI;
-if (aiMode && !["fixture", "live"].includes(aiMode)) throw new Error("MOBILE_TEST_AI must be fixture or live");
+if (aiMode && !["fixture", "live"].includes(aiMode))
+  throw new Error("MOBILE_TEST_AI must be fixture or live");
 const backend = await createMobileBackend(origin, {
   fixtureAi: aiMode === "fixture",
-  liveAi: aiMode === "live" ? {
-    url: process.env.OPENCODE_URL ?? "http://127.0.0.1:4096",
-    model: process.env.OPENCODE_DEFAULT_MODEL ?? "opencode-go/glm-5.3-flash",
-    username: process.env.OPENCODE_SERVER_USERNAME ?? "opencode",
-    password: process.env.OPENCODE_SERVER_PASSWORD,
-  } : undefined,
+  liveAi:
+    aiMode === "live"
+      ? {
+          url: process.env.OPENCODE_URL ?? "http://127.0.0.1:4096",
+          model:
+            process.env.OPENCODE_DEFAULT_MODEL ?? "opencode-go/glm-5.3-flash",
+          username: process.env.OPENCODE_SERVER_USERNAME ?? "opencode",
+          password: process.env.OPENCODE_SERVER_PASSWORD,
+        }
+      : undefined,
 });
 const client = new NativeClient(backend, origin);
 const credentials = {

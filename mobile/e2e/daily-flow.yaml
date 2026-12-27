@@ -50,7 +50,7 @@ appId: com.finfolio.mobile
     visible: "Transaction updated."
     timeout: 15000
 - tapOn: "^Back to transaction$"
-- assertVisible: '−S[$]8[.]25'
+- assertVisible: "−S[$]8[.]25"
 - tapOn: "^Delete transaction$"
 - tapOn: "^DELETE$"
 - extendedWaitUntil:
@@ -88,7 +88,7 @@ appId: com.finfolio.mobile
 - scrollUntilVisible:
     element:
       text: "Synthetic import lunch"
-- assertVisible: '.*S[$]12[.]34.*'
+- assertVisible: ".*S[$]12[.]34.*"
 - scrollUntilVisible:
     element:
       text: "^Save reviewed statement$"

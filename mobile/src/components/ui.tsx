@@ -270,18 +270,18 @@ export function Page({
         >
           {lead}
           {(title || action) && (
-          <View style={{ gap: 6, marginTop: 6, marginBottom: 4 }}>
-            <View style={[styles.row, { alignItems: "flex-end" }]}>
-              <Text
-                accessibilityRole="header"
-                style={[styles.title, { flex: 1 }]}
-              >
-                {title}
-              </Text>
-              {action}
+            <View style={{ gap: 6, marginTop: 6, marginBottom: 4 }}>
+              <View style={[styles.row, { alignItems: "flex-end" }]}>
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.title, { flex: 1 }]}
+                >
+                  {title}
+                </Text>
+                {action}
+              </View>
+              {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
             </View>
-            {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
-          </View>
           )}
           {children}
         </ScrollView>
@@ -457,7 +457,9 @@ export function SheetHeader({
               { gap: 4, minHeight: 44, opacity: pressed ? 0.6 : 1 },
             ]}
           >
-            <Text style={{ color: colors.ink2, fontSize: 13, fontWeight: "600" }}>
+            <Text
+              style={{ color: colors.ink2, fontSize: 13, fontWeight: "600" }}
+            >
               {link.label}
             </Text>
             <Icon name="arrow-up-right" size={14} color={colors.ink2} />
@@ -578,14 +580,17 @@ export function Notice({
         info: { border: wall.line2, bg: wall.wash },
         error: { border: "rgba(239, 90, 60, 0.45)", bg: wall.lossWash },
         warn: { border: "rgba(232, 177, 58, 0.45)", bg: wall.warnWash },
-        success: { border: "rgba(63, 180, 124, 0.45)", bg: "rgba(63, 180, 124, 0.12)" },
+        success: {
+          border: "rgba(63, 180, 124, 0.45)",
+          bg: "rgba(63, 180, 124, 0.12)",
+        },
       }[tone]
     : {
-    info: { border: colors.line2, bg: colors.wash },
-    error: { border: "rgba(196, 54, 29, 0.4)", bg: colors.lossWash },
-    warn: { border: "rgba(143, 98, 8, 0.4)", bg: colors.warnWash },
-    success: { border: "rgba(27, 122, 76, 0.4)", bg: colors.gainWash },
-  }[tone];
+        info: { border: colors.line2, bg: colors.wash },
+        error: { border: "rgba(196, 54, 29, 0.4)", bg: colors.lossWash },
+        warn: { border: "rgba(143, 98, 8, 0.4)", bg: colors.warnWash },
+        success: { border: "rgba(27, 122, 76, 0.4)", bg: colors.gainWash },
+      }[tone];
   // Text with values mixed in ("…recorded for {asOf}.") arrives as an array, not one string;
   // it still has to sit inside <Text> on native.
   const textOnly = React.Children.toArray(children).every(
@@ -684,14 +689,30 @@ export function Button({
 }) {
   const onWall = useOnWall();
   const t = onWall
-    ? { ink: wall.brand, ink2: wall.brand2, onInk: wall.onBrand, text: wall.ink, line2: wall.line2, paper2: wall.surface2, wash: wall.wash, loss: wall.loss, lossWash: wall.lossWash }
-    : { ink: colors.ink, ink2: colors.brand2, onInk: colors.onInk, text: colors.ink, line2: colors.line2, paper2: colors.paper2, wash: colors.wash, loss: colors.loss, lossWash: colors.lossWash };
+    ? {
+        ink: wall.brand,
+        ink2: wall.brand2,
+        onInk: wall.onBrand,
+        text: wall.ink,
+        line2: wall.line2,
+        paper2: wall.surface2,
+        wash: wall.wash,
+        loss: wall.loss,
+        lossWash: wall.lossWash,
+      }
+    : {
+        ink: colors.ink,
+        ink2: colors.brand2,
+        onInk: colors.onInk,
+        text: colors.ink,
+        line2: colors.line2,
+        paper2: colors.paper2,
+        wash: colors.wash,
+        loss: colors.loss,
+        lossWash: colors.lossWash,
+      };
   const color =
-    variant === "primary"
-      ? t.onInk
-      : variant === "danger"
-        ? t.loss
-        : t.text;
+    variant === "primary" ? t.onInk : variant === "danger" ? t.loss : t.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -718,14 +739,22 @@ export function Button({
         },
         variant === "danger" && {
           backgroundColor: pressed ? t.lossWash : "transparent",
-          borderColor: onWall ? "rgba(239, 90, 60, 0.5)" : "rgba(196, 54, 29, 0.5)",
+          borderColor: onWall
+            ? "rgba(239, 90, 60, 0.5)"
+            : "rgba(196, 54, 29, 0.5)",
         },
         disabled && { opacity: 0.45 },
       ]}
     >
-      {icon && <Icon name={icon} size={size === "sm" ? 16 : 18} color={color} />}
+      {icon && (
+        <Icon name={icon} size={size === "sm" ? 16 : 18} color={color} />
+      )}
       <Text
-        style={[styles.buttonText, { color }, size === "sm" && { fontSize: 13 }]}
+        style={[
+          styles.buttonText,
+          { color },
+          size === "sm" && { fontSize: 13 },
+        ]}
       >
         {title}
       </Text>
@@ -917,7 +946,9 @@ export function Row({
 }) {
   return (
     <View style={[styles.row, { minHeight: 28 }]}>
-      <Text style={[styles.text, { flex: 1, color: colors.ink2 }]}>{label}</Text>
+      <Text style={[styles.text, { flex: 1, color: colors.ink2 }]}>
+        {label}
+      </Text>
       <Text
         style={[
           styles.figure,

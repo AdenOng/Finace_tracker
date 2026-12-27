@@ -49,7 +49,8 @@ export function ReviewCommitBar({
   useEffect(() => {
     const el = barRef.current;
     if (!el || !onHeightChange) return;
-    const update = () => onHeightChange(Math.ceil(el.getBoundingClientRect().height));
+    const update = () =>
+      onHeightChange(Math.ceil(el.getBoundingClientRect().height));
     update();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(update);

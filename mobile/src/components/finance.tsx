@@ -282,11 +282,10 @@ export function Allocation({
         accessible
         accessibilityRole="image"
         accessibilityLabel={bySize
-          .map(
-            (s) =>
-              hidden
-                ? (assetClassLabels[s.assetClass] ?? s.assetClass)
-                : `${assetClassLabels[s.assetClass] ?? s.assetClass} ${s.share.toFixed(1)}%`,
+          .map((s) =>
+            hidden
+              ? (assetClassLabels[s.assetClass] ?? s.assetClass)
+              : `${assetClassLabels[s.assetClass] ?? s.assetClass} ${s.share.toFixed(1)}%`,
           )
           .join(", ")}
         // The bar's proportions say as much as the percentages, so it goes too.
@@ -339,7 +338,10 @@ export function Allocation({
                 borderColor: "rgba(22, 19, 15, 0.25)",
               }}
             />
-            <Text numberOfLines={1} style={[styles.text, { flex: 1, fontSize: 13 }]}>
+            <Text
+              numberOfLines={1}
+              style={[styles.text, { flex: 1, fontSize: 13 }]}
+            >
               {assetClassLabels[s.assetClass] ?? s.assetClass}
             </Text>
             <Text style={[styles.figure, { fontSize: 12, fontWeight: "400" }]}>
@@ -379,14 +381,18 @@ export function CategoryBars({
 }: {
   rows: { id: string; name: string; spent: Decimal; display: string }[];
 }) {
-  const largest = rows[0]?.spent.isZero() === false ? rows[0].spent : new Decimal(1);
+  const largest =
+    rows[0]?.spent.isZero() === false ? rows[0].spent : new Decimal(1);
   return (
     <View style={{ gap: 10 }}>
       <Eyebrow>Where it went</Eyebrow>
       {rows.map((c) => (
         <View key={c.id} style={{ gap: 5 }}>
           <View style={styles.row}>
-            <Text numberOfLines={1} style={[styles.text, { flex: 1, fontSize: 13 }]}>
+            <Text
+              numberOfLines={1}
+              style={[styles.text, { flex: 1, fontSize: 13 }]}
+            >
               {c.name}
             </Text>
             <Text style={[styles.figure, { fontSize: 12, fontWeight: "500" }]}>
@@ -405,7 +411,8 @@ export function CategoryBars({
             <View
               style={{
                 height: "100%",
-                width: `${c.spent.div(largest).times(100).toFixed(1)}%` as `${number}%`,
+                width:
+                  `${c.spent.div(largest).times(100).toFixed(1)}%` as `${number}%`,
                 backgroundColor: colors.rule,
                 borderTopRightRadius: 4,
                 borderBottomRightRadius: 4,

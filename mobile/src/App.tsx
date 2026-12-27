@@ -42,11 +42,13 @@ const AccountNav = createNativeStackNavigator<AccountsStack>();
 const SpendNav = createNativeStackNavigator<SpendingStack>();
 const MoreNav = createNativeStackNavigator<MoreStack>();
 function MoreScreens() {
-  return <MoreNav.Navigator screenOptions={{ headerShown: false }}>
-    <MoreNav.Screen name="MoreHome" component={Settings} />
-    <MoreNav.Screen name="Imports" component={Imports} />
-    <MoreNav.Screen name="ImportReview" component={ImportReview} />
-  </MoreNav.Navigator>;
+  return (
+    <MoreNav.Navigator screenOptions={{ headerShown: false }}>
+      <MoreNav.Screen name="MoreHome" component={Settings} />
+      <MoreNav.Screen name="Imports" component={Imports} />
+      <MoreNav.Screen name="ImportReview" component={ImportReview} />
+    </MoreNav.Navigator>
+  );
 }
 function AccountScreens() {
   return (
@@ -114,14 +116,35 @@ function Navigation() {
       <Page title={problem.title}>
         <Card>
           <Notice tone="error">{problem.detail}</Notice>
-          {problem.enrollment && <Button
-            title="Open web Settings"
-            icon="external-link"
-            onPress={() => void Linking.openURL(origin + "/settings")}
-          />}
-          <Button title="Check connection" variant="secondary" icon="wifi" onPress={() => {
-            void checkConnection(origin).then(() => Alert.alert("Connected", "Finfolio and its database are reachable.")).catch((e: unknown) => Alert.alert("Connection problem", e instanceof Error ? e.message : "Cannot reach your server."));
-          }} />
+          {problem.enrollment && (
+            <Button
+              title="Open web Settings"
+              icon="external-link"
+              onPress={() => void Linking.openURL(origin + "/settings")}
+            />
+          )}
+          <Button
+            title="Check connection"
+            variant="secondary"
+            icon="wifi"
+            onPress={() => {
+              void checkConnection(origin)
+                .then(() =>
+                  Alert.alert(
+                    "Connected",
+                    "Finfolio and its database are reachable.",
+                  ),
+                )
+                .catch((e: unknown) =>
+                  Alert.alert(
+                    "Connection problem",
+                    e instanceof Error
+                      ? e.message
+                      : "Cannot reach your server.",
+                  ),
+                );
+            }}
+          />
           <Button
             title="Try again"
             variant="secondary"
@@ -139,7 +162,10 @@ function Navigation() {
     );
   }
   // The web's phone tabs (Lucide LayoutGrid, Wallet, ArrowLeftRight, Layers, Menu).
-  const icons: Record<string, { feather?: IconName; ion?: "wallet-outline" | "swap-horizontal" }> = {
+  const icons: Record<
+    string,
+    { feather?: IconName; ion?: "wallet-outline" | "swap-horizontal" }
+  > = {
     Overview: { feather: "grid" },
     Accounts: { ion: "wallet-outline" },
     Spending: { ion: "swap-horizontal" },
@@ -163,7 +189,8 @@ function Navigation() {
       <Tabs.Navigator
         screenOptions={({ route }) => ({
           headerShown: false,
-          tabBarAccessibilityLabel: route.name === "Settings" ? "More" : route.name,
+          tabBarAccessibilityLabel:
+            route.name === "Settings" ? "More" : route.name,
           tabBarActiveTintColor: colors.ink,
           tabBarInactiveTintColor: colors.ink3,
           tabBarLabel: route.name === "Settings" ? "More" : route.name,

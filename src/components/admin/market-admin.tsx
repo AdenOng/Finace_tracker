@@ -153,7 +153,11 @@ export function MarketAdmin() {
           disabled={setPriceQuotes.isPending}
           onChange={(e) => setPriceQuotes.mutate({ enabled: e.target.checked })}
         />
-        <FlashNotice flash={prices.flash} onDismiss={prices.clear} className="mb-4" />
+        <FlashNotice
+          flash={prices.flash}
+          onDismiss={prices.clear}
+          className="mb-4"
+        />
         <dl className="mb-5 grid grid-cols-2 gap-6 sm:grid-cols-4">
           {[
             [

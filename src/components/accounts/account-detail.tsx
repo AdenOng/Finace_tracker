@@ -296,9 +296,7 @@ export function AccountDetail({
                                 {formatMoney(p.value.amount, p.value.currency)}
                               </span>
                             ) : (
-                              <Tag tone="warn">
-                                {t.accounts.detail.noPrice}
-                              </Tag>
+                              <Tag tone="warn">{t.accounts.detail.noPrice}</Tag>
                             )}
                           </span>
                         </div>
@@ -336,82 +334,84 @@ export function AccountDetail({
                   })}
                 </ul>
                 <Table className="hidden md:block">
-                <thead>
-                  <tr>
-                    <Th>{t.accounts.detail.holding}</Th>
-                    <Th>{t.common.fields.type}</Th>
-                    <Th className="text-right">{t.accounts.detail.quantity}</Th>
-                    <Th className="text-right">{t.accounts.detail.price}</Th>
-                    <Th className="text-right">
-                      {t.accounts.detail.averageCost}
-                    </Th>
-                    <Th className="text-right">{t.accounts.detail.value}</Th>
-                    {positionsTotal ? (
-                      <Th className="w-32 text-right">
-                        {t.accounts.detail.weight}
+                  <thead>
+                    <tr>
+                      <Th>{t.accounts.detail.holding}</Th>
+                      <Th>{t.common.fields.type}</Th>
+                      <Th className="text-right">
+                        {t.accounts.detail.quantity}
                       </Th>
-                    ) : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {holdings.positions.map((p) => (
-                    <Tr key={p.id}>
-                      <Td>
-                        <span className="font-semibold">{p.symbol}</span>
-                        {p.exchange ? (
-                          <span className="text-ink-3 ml-1.5 text-[13px]">
-                            {p.exchange}
-                          </span>
-                        ) : null}
-                        {p.name ? (
-                          <span className="text-ink-2 block text-[13px]">
-                            {p.name}
-                          </span>
-                        ) : null}
-                      </Td>
-                      <Td className="text-ink-2">
-                        {t.common.assetClasses[p.assetClass]}
-                      </Td>
-                      <Td className="figures text-right">
-                        <span className="sensitive">
-                          {formatQuantity(p.quantity)}
-                        </span>
-                      </Td>
-                      <Td className="figures text-right">
-                        {p.statementPrice
-                          ? formatMoney(p.statementPrice, p.currency)
-                          : "—"}
-                      </Td>
-                      <Td className="figures text-ink-2 text-right">
-                        {p.averageCost
-                          ? formatMoney(p.averageCost, p.currency)
-                          : "—"}
-                      </Td>
-                      <Td className="figures text-right font-semibold">
-                        {p.value ? (
-                          <span className="sensitive">
-                            {formatMoney(p.value.amount, p.value.currency)}
-                          </span>
-                        ) : (
-                          <Tag tone="warn">{t.accounts.detail.noPrice}</Tag>
-                        )}
-                      </Td>
+                      <Th className="text-right">{t.accounts.detail.price}</Th>
+                      <Th className="text-right">
+                        {t.accounts.detail.averageCost}
+                      </Th>
+                      <Th className="text-right">{t.accounts.detail.value}</Th>
                       {positionsTotal ? (
-                        <Td className="text-right">
-                          {p.value && !positionsTotal.isZero() ? (
-                            <Weight
-                              share={new Decimal(p.value.amount)
-                                .div(positionsTotal)
-                                .times(100)
-                                .toNumber()}
-                            />
+                        <Th className="w-32 text-right">
+                          {t.accounts.detail.weight}
+                        </Th>
+                      ) : null}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {holdings.positions.map((p) => (
+                      <Tr key={p.id}>
+                        <Td>
+                          <span className="font-semibold">{p.symbol}</span>
+                          {p.exchange ? (
+                            <span className="text-ink-3 ml-1.5 text-[13px]">
+                              {p.exchange}
+                            </span>
+                          ) : null}
+                          {p.name ? (
+                            <span className="text-ink-2 block text-[13px]">
+                              {p.name}
+                            </span>
                           ) : null}
                         </Td>
-                      ) : null}
-                    </Tr>
-                  ))}
-                </tbody>
-              </Table>
+                        <Td className="text-ink-2">
+                          {t.common.assetClasses[p.assetClass]}
+                        </Td>
+                        <Td className="figures text-right">
+                          <span className="sensitive">
+                            {formatQuantity(p.quantity)}
+                          </span>
+                        </Td>
+                        <Td className="figures text-right">
+                          {p.statementPrice
+                            ? formatMoney(p.statementPrice, p.currency)
+                            : "—"}
+                        </Td>
+                        <Td className="figures text-ink-2 text-right">
+                          {p.averageCost
+                            ? formatMoney(p.averageCost, p.currency)
+                            : "—"}
+                        </Td>
+                        <Td className="figures text-right font-semibold">
+                          {p.value ? (
+                            <span className="sensitive">
+                              {formatMoney(p.value.amount, p.value.currency)}
+                            </span>
+                          ) : (
+                            <Tag tone="warn">{t.accounts.detail.noPrice}</Tag>
+                          )}
+                        </Td>
+                        {positionsTotal ? (
+                          <Td className="text-right">
+                            {p.value && !positionsTotal.isZero() ? (
+                              <Weight
+                                share={new Decimal(p.value.amount)
+                                  .div(positionsTotal)
+                                  .times(100)
+                                  .toNumber()}
+                              />
+                            ) : null}
+                          </Td>
+                        ) : null}
+                      </Tr>
+                    ))}
+                  </tbody>
+                </Table>
               </>
             )}
           </Section>

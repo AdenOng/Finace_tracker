@@ -36,9 +36,7 @@ export default async function SpendingPage({
       <SpendingView
         initialMonth={parsedMonth.success ? parsedMonth.data : currentMonth()}
         hasExplicitMonth={parsedMonth.success}
-        initialAccountId={
-          z.uuid().safeParse(account).success ? account! : null
-        }
+        initialAccountId={z.uuid().safeParse(account).success ? account! : null}
         initialCategoryId={
           z.uuid().safeParse(category).success ? category! : null
         }

@@ -29,7 +29,11 @@ export type ImportAvailability = { available: boolean; message: string };
 const AVAILABILITY_TTL_MS = 30_000;
 const availabilityCache = new WeakMap<
   object,
-  { value?: ImportAvailability; expiresAt: number; pending?: Promise<ImportAvailability> }
+  {
+    value?: ImportAvailability;
+    expiresAt: number;
+    pending?: Promise<ImportAvailability>;
+  }
 >();
 
 export function invalidateImportAvailability(db?: object) {

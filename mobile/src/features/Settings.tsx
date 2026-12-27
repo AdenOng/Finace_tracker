@@ -17,18 +17,43 @@ import type { MoreStack } from "./Imports";
 import { checkConnection } from "../utils/connection";
 
 /** Pages from the web's menu that the app leaves to the browser. */
-const WEB_PAGES: { label: string; detail: string; path: string; icon: IconName }[] = [
-  { label: "Cash flow", detail: "Income and spending over time", path: "/cash-flow", icon: "bar-chart-2" },
-  { label: "Workspaces", detail: "Share finances with others", path: "/workspaces", icon: "users" },
-  { label: "Settings", detail: "Security, passkeys and preferences", path: "/settings", icon: "settings" },
+const WEB_PAGES: {
+  label: string;
+  detail: string;
+  path: string;
+  icon: IconName;
+}[] = [
+  {
+    label: "Cash flow",
+    detail: "Income and spending over time",
+    path: "/cash-flow",
+    icon: "bar-chart-2",
+  },
+  {
+    label: "Workspaces",
+    detail: "Share finances with others",
+    path: "/workspaces",
+    icon: "users",
+  },
+  {
+    label: "Settings",
+    detail: "Security, passkeys and preferences",
+    path: "/settings",
+    icon: "settings",
+  },
 ];
 
-export function Settings({ navigation }: NativeStackScreenProps<MoreStack, "MoreHome">) {
+export function Settings({
+  navigation,
+}: NativeStackScreenProps<MoreStack, "MoreHome">) {
   const { origin, user, hidden, setHidden, logout, switchServer } =
     useFinfolio();
   const host = origin.replace(/^https?:\/\//, "");
   return (
-    <Page title="More" subtitle="Your account, privacy, and the rest of Finfolio.">
+    <Page
+      title="More"
+      subtitle="Your account, privacy, and the rest of Finfolio."
+    >
       <Section title="Account">
         <View style={[styles.row, { justifyContent: "flex-start", gap: 14 }]}>
           <Avatar name={user.name} size={48} />
@@ -45,8 +70,16 @@ export function Settings({ navigation }: NativeStackScreenProps<MoreStack, "More
         </View>
       </Section>
 
-      <Section title="Statements" description="Import files and review them before saving.">
-        <Button title="Imports" icon="upload" variant="secondary" onPress={() => navigation.navigate("Imports")} />
+      <Section
+        title="Statements"
+        description="Import files and review them before saving."
+      >
+        <Button
+          title="Imports"
+          icon="upload"
+          variant="secondary"
+          onPress={() => navigation.navigate("Imports")}
+        />
       </Section>
 
       <Section
@@ -74,7 +107,9 @@ export function Settings({ navigation }: NativeStackScreenProps<MoreStack, "More
             >
               <Icon name={page.icon} size={18} color={colors.ink2} />
               <View style={{ flex: 1, gap: 1 }}>
-                <Text style={[styles.text, { fontSize: 15 }]}>{page.label}</Text>
+                <Text style={[styles.text, { fontSize: 15 }]}>
+                  {page.label}
+                </Text>
                 <Text style={styles.muted}>{page.detail}</Text>
               </View>
               <Icon name="arrow-up-right" size={15} color={colors.ink3} />
@@ -88,7 +123,11 @@ export function Settings({ navigation }: NativeStackScreenProps<MoreStack, "More
         description="Hide amounts and quantities while others can see your screen."
       >
         <View style={[styles.row, { minHeight: 48 }]}>
-          <Icon name={hidden ? "eye-off" : "eye"} size={18} color={colors.ink2} />
+          <Icon
+            name={hidden ? "eye-off" : "eye"}
+            size={18}
+            color={colors.ink2}
+          />
           <Text style={[styles.text, { flex: 1 }]}>Hide financial amounts</Text>
           <Switch
             accessibilityLabel="Hide financial amounts"
@@ -120,13 +159,33 @@ export function Settings({ navigation }: NativeStackScreenProps<MoreStack, "More
           }}
         >
           <Eyebrow>Connected server</Eyebrow>
-          <Text selectable numberOfLines={1} style={[styles.text, { fontSize: 14 }]}>
+          <Text
+            selectable
+            numberOfLines={1}
+            style={[styles.text, { fontSize: 14 }]}
+          >
             {host}
           </Text>
         </View>
         <Button
-          title="Check connection" variant="secondary" icon="wifi"
-          onPress={() => void checkConnection(origin).then(() => Alert.alert("Connected", "Finfolio and its database are reachable.")).catch((e: unknown) => Alert.alert("Connection problem", e instanceof Error ? e.message : "Cannot reach your server."))}
+          title="Check connection"
+          variant="secondary"
+          icon="wifi"
+          onPress={() =>
+            void checkConnection(origin)
+              .then(() =>
+                Alert.alert(
+                  "Connected",
+                  "Finfolio and its database are reachable.",
+                ),
+              )
+              .catch((e: unknown) =>
+                Alert.alert(
+                  "Connection problem",
+                  e instanceof Error ? e.message : "Cannot reach your server.",
+                ),
+              )
+          }
         />
         <Button
           title="Switch server"

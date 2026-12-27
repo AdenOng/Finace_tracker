@@ -161,9 +161,7 @@ export function Combobox({
           className,
         )}
       >
-        <span className="truncate">
-          {selected?.label ?? placeholder ?? ""}
-        </span>
+        <span className="truncate">{selected?.label ?? placeholder ?? ""}</span>
       </button>
       {open ? (
         <div
@@ -216,7 +214,8 @@ export function Combobox({
                       "rounded-ctl flex cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-[13px]",
                       isActive && "bg-wash",
                       isSelected && "font-semibold",
-                      option.disabled && "text-ink-3 cursor-not-allowed opacity-60",
+                      option.disabled &&
+                        "text-ink-3 cursor-not-allowed opacity-60",
                     )}
                   >
                     <span className="truncate">{option.label}</span>

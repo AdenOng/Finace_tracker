@@ -189,7 +189,8 @@ export async function updateStagedRows(
     if (rows.length !== input.ids.length) {
       throw new TRPCError({ code: "NOT_FOUND", message: "Rows changed" });
     }
-    if (input.patch?.categoryId) await checkCategory(tx, input.patch.categoryId);
+    if (input.patch?.categoryId)
+      await checkCategory(tx, input.patch.categoryId);
     const categories = await loadClassificationCategories(tx);
     for (const row of rows) {
       let patch;
@@ -249,8 +250,7 @@ export async function updateStagedRows(
         });
       }
       // An edited exact duplicate is now uncertain and must receive a fresh Keep/Skip choice.
-      const changedDuplicate =
-        amountChanged && row.matchStatus === "duplicate";
+      const changedDuplicate = amountChanged && row.matchStatus === "duplicate";
       await tx
         .update(stagedRow)
         .set({

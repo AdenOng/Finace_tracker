@@ -1,6 +1,7 @@
 # Agent Guidelines for Finfolio
 
 ## Active project
+
 - Work from the `Finace_tracker` repository root.
 - The active app is Finfolio: Next.js App Router, TypeScript, tRPC, Drizzle/Postgres,
   Better Auth, and Tailwind. Use Bun and the root `package.json`.
@@ -10,6 +11,7 @@
   `legacy/python-tracker` branch, with its own guide and agent instructions under `docs/`.
 
 ## Commands
+
 ```bash
 bun install --frozen-lockfile
 bun run dev
@@ -26,6 +28,7 @@ bun run db:migrate:run
   name (`finfolio`) when changing deployment paths. Never commit private config.
 
 ## Key locations
+
 - UI/routes: `src/app/`, `src/components/`, `src/styles/`
 - tRPC: `src/server/api/routers/`, `src/server/api/root.ts`
 - Database: `src/server/db/schema/`, `drizzle/`, `src/server/db/bootstrap.ts`
@@ -35,6 +38,7 @@ bun run db:migrate:run
 - Configuration: `src/env.js`, `.env.example`, `docker-compose.yml`
 
 ## Conventions
+
 - Follow existing TypeScript and component patterns; keep changes minimal.
 - Keep financial queries scoped to the user through `src/server/lib/access.ts`.
 - Keep money in NUMERIC database columns and surface it as strings.

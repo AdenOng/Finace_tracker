@@ -44,20 +44,23 @@ export function ImportsView({
   } | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  const jobs = api.imports.list.useInfiniteQuery({}, {
-    getNextPageParam: (last) => {
-      const job = last.at(-1);
-      return last.length === 100 && job
-        ? { id: job.id, createdAt: job.cursorCreatedAt }
-        : undefined;
+  const jobs = api.imports.list.useInfiniteQuery(
+    {},
+    {
+      getNextPageParam: (last) => {
+        const job = last.at(-1);
+        return last.length === 100 && job
+          ? { id: job.id, createdAt: job.cursorCreatedAt }
+          : undefined;
+      },
+      refetchInterval: (query) =>
+        query.state.data?.pages.some((page) =>
+          page.some((j) => isReading(j.status, j.stale)),
+        )
+          ? 3000
+          : false,
     },
-    refetchInterval: (query) =>
-      query.state.data?.pages.some((page) =>
-        page.some((j) => isReading(j.status, j.stale)),
-      )
-        ? 3000
-        : false,
-  });
+  );
   const rows = jobs.data?.pages.flat() ?? [];
   const account = open.find((a) => a.id === accountId);
   const group = account ? accountGroupOf(account.type) : null;

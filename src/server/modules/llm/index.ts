@@ -39,7 +39,10 @@ type ProviderRow = typeof llmProvider.$inferSelect;
 export function toProviderConfig(row: ProviderRow): LlmProviderConfig {
   return {
     kind: row.kind,
-    baseUrl: row.kind === "opencode" ? opencodeBaseUrl(row.baseUrl, env.OPENCODE_URL) : row.baseUrl,
+    baseUrl:
+      row.kind === "opencode"
+        ? opencodeBaseUrl(row.baseUrl, env.OPENCODE_URL)
+        : row.baseUrl,
     apiKey: row.apiKeyEncrypted ? decryptSecret(row.apiKeyEncrypted) : null,
     defaultModel: row.defaultModel,
     basicAuth:

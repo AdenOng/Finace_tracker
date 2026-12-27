@@ -110,7 +110,10 @@ export function ConsolidatedPortfolio({
     if (trimmed) url.searchParams.set("q", trimmed);
     else url.searchParams.delete("q");
     const next = `${url.pathname}${url.search}${url.hash}`;
-    if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
+    if (
+      next !==
+      `${window.location.pathname}${window.location.search}${window.location.hash}`
+    ) {
       window.history.replaceState(null, "", next);
     }
   }, [brokerId, search]);

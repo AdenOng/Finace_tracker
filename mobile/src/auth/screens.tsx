@@ -85,12 +85,7 @@ export function AuthShell({
       <SafeAreaView style={{ flex: 1, backgroundColor: wall.canvas }}>
         <StatusBar style="light" />
         {grid && <GridLines />}
-        <View
-          style={[
-            styles.row,
-            { height: 64, paddingHorizontal: 20 },
-          ]}
-        >
+        <View style={[styles.row, { height: 64, paddingHorizontal: 20 }]}>
           <Wordmark />
           {right}
         </View>
@@ -315,7 +310,10 @@ export function ServerChip({ host }: { host: string }) {
       ]}
     >
       <Icon name="server" size={13} color={wall.ink3} />
-      <Text numberOfLines={1} style={{ color: wall.ink2, fontSize: 12, flexShrink: 1 }}>
+      <Text
+        numberOfLines={1}
+        style={{ color: wall.ink2, fontSize: 12, flexShrink: 1 }}
+      >
         {host}
       </Text>
     </View>

@@ -31,7 +31,8 @@ import {
 import { money as format } from "../utils/money";
 import { assetClassLabels, formatDate } from "../utils/labels";
 
-const signedPercent = (p: string) => (p.startsWith("-") ? "−" + p.slice(1) : "+" + p) + "%";
+const signedPercent = (p: string) =>
+  (p.startsWith("-") ? "−" + p.slice(1) : "+" + p) + "%";
 const MASK = "••••";
 
 export function Portfolio() {
@@ -102,11 +103,15 @@ export function Portfolio() {
             <InkStrip />
             <View style={{ padding: 20, gap: 10 }}>
               <View style={styles.row}>
-                <Eyebrow style={{ flex: 1 }}>{`All brokers · ${currency}`}</Eyebrow>
+                <Eyebrow
+                  style={{ flex: 1 }}
+                >{`All brokers · ${currency}`}</Eyebrow>
                 {d.incomplete && <Tag tone="warn">Partial</Tag>}
               </View>
               {d.total === null ? (
-                <Text style={[styles.poster, { fontSize: 44, color: colors.ink3 }]}>
+                <Text
+                  style={[styles.poster, { fontSize: 44, color: colors.ink3 }]}
+                >
                   {d.oldestEntry ? "Not valued" : "Not recorded"}
                 </Text>
               ) : (
@@ -295,7 +300,9 @@ export function Portfolio() {
                         </View>
                         <Text numberOfLines={1} style={styles.muted}>
                           {[
-                            p.name ?? assetClassLabels[p.assetClass] ?? p.assetClass,
+                            p.name ??
+                              assetClassLabels[p.assetClass] ??
+                              p.assetClass,
                             several
                               ? `${p.brokers.length} brokers`
                               : p.brokers[0]?.accountName,
@@ -389,8 +396,12 @@ export function Portfolio() {
                           accessibilityRole="button"
                           accessibilityState={{ expanded: open }}
                           accessibilityLabel={`${p.symbol}, held with ${p.brokers.length} brokers`}
-                          onPress={() => setExpanded(open ? null : p.securityId)}
-                          style={({ pressed }) => pressed && { backgroundColor: colors.wash }}
+                          onPress={() =>
+                            setExpanded(open ? null : p.securityId)
+                          }
+                          style={({ pressed }) =>
+                            pressed && { backgroundColor: colors.wash }
+                          }
                         >
                           {body}
                         </Pressable>
@@ -470,7 +481,9 @@ export function Portfolio() {
                       },
                     ]}
                   >
-                    <Text style={[styles.text, { color: colors.ink2 }]}>{c.currency}</Text>
+                    <Text style={[styles.text, { color: colors.ink2 }]}>
+                      {c.currency}
+                    </Text>
                     <View style={{ alignItems: "flex-end" }}>
                       <SensitiveValue
                         hidden={hidden}
@@ -508,13 +521,21 @@ export function Portfolio() {
                     i > 0 && { borderTopWidth: 1, borderTopColor: colors.line },
                   ]}
                 >
-                  <InstitutionMark name={b.institutionName ?? b.name} size={36} />
+                  <InstitutionMark
+                    name={b.institutionName ?? b.name}
+                    size={36}
+                  />
                   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                    <Text numberOfLines={1} style={[styles.strong, { fontSize: 14 }]}>
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.strong, { fontSize: 14 }]}
+                    >
                       {b.name}
                     </Text>
                     <Text numberOfLines={1} style={styles.muted}>
-                      {b.asOf ? `As of ${formatDate(b.asOf)}` : "Nothing recorded"}
+                      {b.asOf
+                        ? `As of ${formatDate(b.asOf)}`
+                        : "Nothing recorded"}
                     </Text>
                   </View>
                   <View style={{ alignItems: "flex-end" }}>
@@ -527,7 +548,9 @@ export function Portfolio() {
                       )}
                     />
                     {b.unpriced > 0 && (
-                      <Text style={[styles.warn, { fontSize: 11 }]}>Partial</Text>
+                      <Text style={[styles.warn, { fontSize: 11 }]}>
+                        Partial
+                      </Text>
                     )}
                   </View>
                 </View>
