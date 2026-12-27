@@ -110,11 +110,12 @@ await mock.module("~/server/modules/llm", () => ({
   ...llm,
   createLlmAdapter: fakeAdapter,
 }));
+let storedFile = new Uint8Array([137, 80, 78, 71]);
 let saveUploadCalls = 0;
 let waitForConcurrentUpload: (() => Promise<void>) | undefined;
 const removedUploads: string[] = [];
 await mock.module("~/server/modules/imports/storage", () => ({
-  readUpload: async () => new Uint8Array([137, 80, 78, 71]),
+  readUpload: async () => storedFile,
   removeUpload: async (storageKey: string) => {
     removedUploads.push(storageKey);
   },
@@ -567,6 +568,79 @@ const brokenKey = await provider("broken-key", {
     removedUploads,
     attemptPaths.filter((key) => key !== created.storageKey),
   );
+}
+
+// A CSV is read with its confirmed columns: no provider is asked and nothing is saved unreviewed.
+{
+  await db
+    .update(schema.llmProvider)
+    .set({ isDefault: false })
+    .where(eq(schema.llmProvider.isDefault, true));
+  await db
+    .update(schema.financialAccount)
+    .set({ type: "savings" })
+    .where(eq(schema.financialAccount.id, account!.id));
+  const { POST } = await import("../../src/app/api/imports/route");
+  storedFile = new TextEncoder().encode(
+    "Date,Details,Out,In,Balance\n01/10/2026,GRAB,5.40,,94.60\n02/10/2026,SALARY,,100.00,194.60\nTotal,,5.40,100.00,\n",
+  );
+  const mapping = {
+    kind: "transactions",
+    headerRow: 0,
+    header: ["Date", "Details", "Out", "In", "Balance"],
+    columns: ["date", "description", "debit", "credit", "balance"],
+    dateOrder: "DMY",
+    decimalComma: false,
+    invertAmounts: false,
+    currency: "SGD",
+  };
+  const post = (csvMapping?: unknown) => {
+    const form = new FormData();
+    form.set("accountId", account!.id);
+    form.set("file", new File([storedFile], "bank.csv", { type: "text/csv" }));
+    if (csvMapping) form.set("csvMapping", JSON.stringify(csvMapping));
+    return POST(
+      new Request("http://localhost/api/imports", {
+        method: "POST",
+        body: form,
+      }),
+    );
+  };
+  assert.equal((await post()).status, 400);
+  assert.equal((await post({ ...mapping, columns: ["nonsense"] })).status, 400);
+  const unreadable = await post({ ...mapping, columns: ["ignore", "date"] });
+  assert.equal(unreadable.status, 400);
+  assert.match(await unreadable.text(), /No rows could be read/);
+
+  await db.delete(schema.document).where(eq(schema.document.sha256, "unused"));
+  const accepted = await post(mapping);
+  assert.equal(accepted.status, 202, await accepted.clone().text());
+  const { jobId } = (await accepted.json()) as { jobId: string };
+  await runImportJob(jobId);
+  const done = await read(jobId);
+  assert.equal(done.status, "needs_review", done.error ?? "");
+  assert.equal(done.providerId, null);
+  assert.equal(done.model, null);
+  assert.deepEqual((done.result as { warnings: string[] }).warnings, [
+    "Left out line 4: no date.",
+  ]);
+  const rows = await db
+    .select()
+    .from(schema.stagedRow)
+    .where(eq(schema.stagedRow.jobId, jobId));
+  assert.deepEqual(
+    rows
+      .filter((r) => r.kind === "transaction")
+      .map((r) => [r.data.postedDate, r.data.description, r.data.amount]),
+    [
+      ["2026-10-01", "GRAB", "-5.4"],
+      ["2026-10-02", "SALARY", "100"],
+    ],
+  );
+  const balance = rows.find((r) => r.kind === "cash_balance")!.data;
+  assert.equal(balance.openingBalance, "100");
+  assert.equal(balance.amount, "194.6");
+  assert.equal(await db.$count(schema.transaction), 0);
 }
 
 // 5. Spent tokens still count after the import is deleted.

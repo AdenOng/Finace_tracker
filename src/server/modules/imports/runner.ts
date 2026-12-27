@@ -2,6 +2,7 @@ import "server-only";
 
 import { and, eq, inArray, lt, or, sql } from "drizzle-orm";
 
+import { CsvError } from "~/lib/csv-import";
 import { db } from "~/server/db";
 import {
   document,
@@ -19,6 +20,7 @@ import {
 import { LlmError } from "~/server/modules/llm";
 import { describeLlmError } from "~/server/modules/llm/errors";
 import { importProviders } from "~/server/modules/llm/routing";
+import { readCsv } from "./csv";
 import { stageExtraction } from "./stage";
 import { readUpload } from "./storage";
 
@@ -171,15 +173,65 @@ export function staleJobCondition(now = Date.now()) {
 class JobCancelledError extends Error {}
 
 function describeFailure(error: unknown) {
-  return error instanceof UnreadableDocumentError
+  return error instanceof UnreadableDocumentError || error instanceof CsvError
     ? error.message
     : error instanceof Error && error.name === "TimeoutError"
       ? "Reading the statement took too long. Try again, or split it into smaller files."
       : describeLlmError(error);
 }
 
+/** Reads the document with the default AI provider, then any fallbacks, reporting each attempt. */
+async function readWithProviders(
+  jobId: string,
+  doc: typeof document.$inferSelect,
+  data: Uint8Array,
+  onAttempt: (provider: { id: string; defaultModel: string }) => void,
+) {
+  const providers = await importProviders(db, jobId);
+  const failures: string[] = [];
+  for (const [index, { provider, createAdapter }] of providers.entries()) {
+    onAttempt(provider);
+    const timeout =
+      providers.length === 1
+        ? EXTRACTION_TIMEOUT_MS
+        : index === 0
+          ? PRIMARY_WITH_FALLBACK_TIMEOUT_MS
+          : FALLBACK_TIMEOUT_MS;
+    try {
+      return await extractDocument(db, {
+        data,
+        mediaType: doc.mimeType,
+        filename: doc.fileName,
+        institutionId: doc.institutionId,
+        llm: {
+          adapter: createAdapter(),
+          supportsVision: provider.supportsVision,
+        },
+        signal: AbortSignal.timeout(timeout),
+      });
+    } catch (error) {
+      // A file no model can read is final. Provider failures, and an image sent to a text-only
+      // model, fall back to the next provider.
+      const final =
+        error instanceof UnreadableDocumentError &&
+        !(error instanceof NeedsVisionError);
+      if (final || index === providers.length - 1) {
+        // Each part is already a sanitised description, so the combined message is safe to show.
+        throw failures.length
+          ? new LlmError(
+              `${failures.join(" ")} Fallback ${provider.name} also failed: ${describeFailure(error)}`,
+            )
+          : error;
+      }
+      failures.push(`${provider.name} failed (${describeFailure(error)}).`);
+    }
+  }
+  throw new LlmError("No AI provider answered.");
+}
+
 /**
- * Read one uploaded statement with the default AI provider and stage what it found for review.
+ * Read one uploaded statement and stage what it found for review: with the default AI provider, or
+ * for a CSV with the column mapping confirmed at upload.
  * Runs after the upload response is sent; the client polls the job. Claiming the job with a
  * conditional update means a retry and a late duplicate call can never both run it.
  */
@@ -239,49 +291,16 @@ async function executeImportJob(jobId: string) {
         "The stored file was deleted by the retention policy. Upload it again.",
       );
     const data = await readUpload(doc.storageKey);
-    const providers = await importProviders(db, job.id);
-    let result: Awaited<ReturnType<typeof extractDocument>> | undefined;
-    const failures: string[] = [];
-    for (const [index, { provider, createAdapter }] of providers.entries()) {
-      providerId = provider.id;
-      model = provider.defaultModel;
-      const timeout =
-        providers.length === 1
-          ? EXTRACTION_TIMEOUT_MS
-          : index === 0
-            ? PRIMARY_WITH_FALLBACK_TIMEOUT_MS
-            : FALLBACK_TIMEOUT_MS;
-      try {
-        result = await extractDocument(db, {
-          data,
-          mediaType: doc.mimeType,
-          filename: doc.fileName,
-          institutionId: doc.institutionId,
-          llm: {
-            adapter: createAdapter(),
-            supportsVision: provider.supportsVision,
-          },
-          signal: AbortSignal.timeout(timeout),
-        });
-        break;
-      } catch (error) {
-        // A file no model can read is final. Provider failures, and an image sent to a text-only
-        // model, fall back to the next provider.
-        const final =
-          error instanceof UnreadableDocumentError &&
-          !(error instanceof NeedsVisionError);
-        if (final || index === providers.length - 1) {
-          // Each part is already a sanitised description, so the combined message is safe to show.
-          throw failures.length
-            ? new LlmError(
-                `${failures.join(" ")} Fallback ${provider.name} also failed: ${describeFailure(error)}`,
-              )
-            : error;
+    const result = doc.csvMapping
+      ? {
+          output: readCsv(data, doc.csvMapping, account.type).output,
+          model: null,
+          usage: { inputTokens: undefined, outputTokens: undefined },
         }
-        failures.push(`${provider.name} failed (${describeFailure(error)}).`);
-      }
-    }
-    if (!result) throw new LlmError("No AI provider answered.");
+      : await readWithProviders(job.id, doc, data, (provider) => {
+          providerId = provider.id;
+          model = provider.defaultModel;
+        });
     const out = result.output;
 
     await db.transaction(async (tx) => {
@@ -310,7 +329,7 @@ async function executeImportJob(jobId: string) {
       await tx
         .update(document)
         .set({
-          kind: out.documentType,
+          kind: doc.csvMapping ? "csv" : out.documentType,
           periodStart: out.periodStart,
           periodEnd: out.periodEnd,
         })

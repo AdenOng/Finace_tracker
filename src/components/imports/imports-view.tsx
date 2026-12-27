@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { InstitutionMark } from "~/components/accounts/institution-mark";
+import { CsvMappingDrawer } from "~/components/imports/csv-mapping";
 import { ImportStatus, isReading } from "~/components/imports/import-status";
 import { Button } from "~/components/ui/button";
 import { Notice, Section } from "~/components/ui/panel";
@@ -16,10 +17,22 @@ import {
   accountGroups,
 } from "~/lib/accounts";
 import { cn } from "~/lib/cn";
+import {
+  CsvError,
+  decodeCsv,
+  MAX_CSV_BYTES,
+  MAX_CSV_ROWS,
+  parseCsv,
+  type CsvMapping,
+} from "~/lib/csv-import";
 import { formatDate, formatDateTime } from "~/lib/format";
 import { api } from "~/trpc/react";
 
 const ACCEPT = "application/pdf,image/png,image/jpeg,image/webp";
+const CSV_ACCEPT = ".csv,text/csv";
+/** Windows reports CSV files as Excel or gives no type at all, so the name decides. */
+const isCsv = (file: File) =>
+  /\.(csv|tsv)$/i.test(file.name) || file.type === "text/csv";
 const MAX_BYTES = 20 * 1024 * 1024;
 
 export function ImportsView({
@@ -43,6 +56,12 @@ export function ImportsView({
     jobId?: string;
   } | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const utils = api.useUtils();
+  const [csv, setCsv] = useState<{
+    file: File;
+    rows: string[][];
+    remembered: CsvMapping | null;
+  } | null>(null);
 
   const jobs = api.imports.list.useInfiniteQuery(
     {},
@@ -65,21 +84,50 @@ export function ImportsView({
   const account = open.find((a) => a.id === accountId);
   const group = account ? accountGroupOf(account.type) : null;
 
-  async function upload(file: File) {
+  async function choose(file: File) {
+    if (!account) return;
+    if (!isCsv(file)) return upload(file);
+    setError(null);
+    if (file.size > MAX_CSV_BYTES)
+      return setError({ message: t.imports.csv.tooLarge });
+    try {
+      const rows = parseCsv(
+        decodeCsv(new Uint8Array(await file.arrayBuffer())),
+      );
+      // Without the last mapping, for example offline, the columns are guessed again.
+      const remembered = await utils.imports.csvMapping
+        .fetch({ accountId: account.id })
+        .catch(() => null);
+      setCsv({ file, rows, remembered });
+    } catch (error) {
+      setError({
+        message:
+          error instanceof CsvError && error.code === "too_many_rows"
+            ? t.imports.csv.tooManyRows(MAX_CSV_ROWS)
+            : t.imports.csv.empty,
+      });
+    }
+  }
+
+  async function upload(file: File, csvMapping?: CsvMapping) {
     if (!account) return;
     setError(null);
     if (file.size > MAX_BYTES) {
       setError({ message: t.imports.importsView.thatFileIsLargerThan });
       return;
     }
-    if (!ACCEPT.split(",").includes(file.type)) {
+    if (!csvMapping && !ACCEPT.split(",").includes(file.type)) {
       setError({ message: t.imports.importsView.useAPdfPngJpeg });
       return;
     }
     setUploading(true);
     try {
       const body = new FormData();
-      body.set("file", file);
+      body.set(
+        "file",
+        csvMapping ? new File([file], file.name, { type: "text/csv" }) : file,
+      );
+      if (csvMapping) body.set("csvMapping", JSON.stringify(csvMapping));
       body.set("accountId", account.id);
       const response = await fetch("/api/imports", { method: "POST", body });
       const json = (await response.json().catch(() => ({}))) as {
@@ -190,7 +238,7 @@ export function ImportsView({
                 e.preventDefault();
                 setDragging(false);
                 const file = e.dataTransfer.files[0];
-                if (file) void upload(file);
+                if (file) void choose(file);
               }}
               className={cn(
                 "rounded-card mt-4 flex min-h-64 flex-col items-center justify-center border-2 border-dashed px-6 py-8 text-center transition-colors",
@@ -226,12 +274,12 @@ export function ImportsView({
               <input
                 ref={input}
                 type="file"
-                accept={ACCEPT}
+                accept={`${ACCEPT},${CSV_ACCEPT}`}
                 className="sr-only"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   e.target.value = "";
-                  if (file) void upload(file);
+                  if (file) void choose(file);
                 }}
               />
               <Button
@@ -249,6 +297,19 @@ export function ImportsView({
             <p className="text-ink-3 mt-3 text-[12px]">
               {t.imports.importsView.uploadingSendsStatementTextOr}
             </p>
+            {csv && account ? (
+              <CsvMappingDrawer
+                key={`${account.id}-${csv.file.name}-${csv.file.lastModified}`}
+                file={csv.file}
+                rows={csv.rows}
+                account={account}
+                remembered={csv.remembered}
+                busy={uploading}
+                error={error?.message ?? null}
+                onImport={(mapping) => void upload(csv.file, mapping)}
+                onClose={() => setCsv(null)}
+              />
+            ) : null}
             {error ? (
               <Notice tone="error" className="mt-3">
                 {error.message}{" "}

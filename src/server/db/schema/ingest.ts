@@ -20,6 +20,7 @@ import { llmProvider } from "./ai";
 import { user } from "./auth";
 import { institution } from "./catalog";
 import { financialAccount } from "./finance";
+import type { CsvMapping } from "../../../lib/csv-import";
 
 export const documentKind = pgEnum("document_kind", [
   "bank_statement",
@@ -51,6 +52,8 @@ export const document = pgTable(
     sha256: text("sha256").notNull(),
     storageKey: text("storage_key").notNull(),
     kind: documentKind("kind").default("other").notNull(),
+    /** What each column of a CSV means, as confirmed at upload (see src/lib/csv-import.ts). */
+    csvMapping: jsonb("csv_mapping").$type<CsvMapping>(),
     periodStart: date("period_start"),
     periodEnd: date("period_end"),
     /** Set when the stored file was deleted by the retention policy; the row stays for dedupe. */

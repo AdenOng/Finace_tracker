@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { z } from "zod";
 
@@ -8,6 +8,7 @@ import {
   type BalanceSummary,
   type RecordedTransaction,
 } from "~/lib/import-balance-check";
+import { MAX_CSV_ROWS } from "~/lib/csv-import";
 import { isoDateInput, moneyInput, pgTimestampText } from "~/server/api/inputs";
 import {
   createTRPCRouter,
@@ -81,6 +82,25 @@ export const importsRouter = createTRPCRouter({
   availability: expensiveReadProcedure.query(({ ctx }) =>
     getImportAvailability(ctx.db),
   ),
+
+  /** The column mapping last used for a CSV on this account, offered for the next one. */
+  csvMapping: protectedProcedure
+    .input(z.object({ accountId: z.uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select({ mapping: document.csvMapping })
+        .from(document)
+        .where(
+          and(
+            eq(document.accountId, input.accountId),
+            writableBy(ctx.scope, document.ownerId),
+            isNotNull(document.csvMapping),
+          ),
+        )
+        .orderBy(desc(document.createdAt))
+        .limit(1);
+      return row?.mapping ?? null;
+    }),
 
   list: protectedProcedure
     .input(
@@ -376,7 +396,7 @@ export const importsRouter = createTRPCRouter({
     .input(
       z.object({
         jobId: z.uuid(),
-        ids: z.array(z.uuid()).min(1).max(1000),
+        ids: z.array(z.uuid()).min(1).max(MAX_CSV_ROWS),
         decision: z.enum(["accept", "skip"]).optional(),
         patch: z
           .object({

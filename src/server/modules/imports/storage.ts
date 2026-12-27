@@ -11,6 +11,7 @@ const EXTENSIONS: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
   "image/webp": "webp",
+  "text/csv": "csv",
 };
 
 export function sha256(data: Uint8Array) {

@@ -10,6 +10,9 @@ export const SUPPORTED_MIME_TYPES = [
   "image/webp",
 ] as const;
 
+/** Read column by column with a confirmed mapping, never by a model. */
+export const CSV_MIME_TYPE = "text/csv";
+
 /** Keep the scanned-page limit in sync with the standalone pdf-worker.mjs. */
 export const MAX_IMAGE_PAGES = 15;
 export const PDF_TIMEOUT_MS = 30_000;

@@ -10,6 +10,7 @@ import { buildStatementSchema } from "./schemas";
 
 export * from "./schemas";
 export {
+  CSV_MIME_TYPE,
   NeedsVisionError,
   SUPPORTED_MIME_TYPES,
   UnreadableDocumentError,

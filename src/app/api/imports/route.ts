@@ -17,6 +17,8 @@ import {
   UploadValidationError,
 } from "~/server/modules/extraction/upload";
 import { holdsSecurities } from "~/lib/accounts";
+import { CsvError } from "~/lib/csv-import";
+import { readCsv } from "~/server/modules/imports/csv";
 import {
   MAX_OUTSTANDING_IMPORTS,
   MAX_USER_UPLOAD_BYTES,
@@ -98,7 +100,8 @@ export async function POST(request: Request) {
   const scope = resolveAccessScope(session.user.id);
 
   try {
-    const { file, accountId } = await parseExtractionUpload(request);
+    const { file, mimeType, csvMapping, accountId } =
+      await parseExtractionUpload(request, { csv: true });
     if (!accountId) throw new UploadValidationError("Choose an account");
     const [account] = await db
       .select({
@@ -120,6 +123,15 @@ export async function POST(request: Request) {
     }
 
     const data = new Uint8Array(await file.arrayBuffer());
+    if (csvMapping) {
+      // Reading a CSV is instant, so a mapping that finds nothing is refused before it is stored.
+      const read = readCsv(data, csvMapping, account.type);
+      if (read.staged === 0) {
+        throw new UploadValidationError(
+          "No rows could be read with these columns. Check what each column means.",
+        );
+      }
+    }
     const hash = sha256(data);
 
     // Fast pre-check outside the row lock so obvious duplicates or over-budget requests
@@ -129,7 +141,7 @@ export async function POST(request: Request) {
 
     // Write to a unique attempt path before acquiring the per-user DB lock so disk I/O
     // never holds the row lock; clean it up whenever a concurrent race causes rejection.
-    const storedKey = await saveUpload(scope.userId, hash, file.type, data);
+    const storedKey = await saveUpload(scope.userId, hash, mimeType, data);
     const jobId = await db
       .transaction(async (tx) => {
         // Serialize uploads for this owner so simultaneous requests cannot pass the same limits.
@@ -147,15 +159,18 @@ export async function POST(request: Request) {
             accountId: account.id,
             institutionId: account.institutionId,
             fileName: file.name.slice(0, 255),
-            mimeType: file.type,
+            mimeType,
+            csvMapping,
             sizeBytes: file.size,
             sha256: hash,
             storageKey: storedKey,
-            kind: file.type.startsWith("image/")
-              ? "screenshot"
-              : holdsSecurities(account.type)
-                ? "brokerage_statement"
-                : "bank_statement",
+            kind: csvMapping
+              ? "csv"
+              : mimeType.startsWith("image/")
+                ? "screenshot"
+                : holdsSecurities(account.type)
+                  ? "brokerage_statement"
+                  : "bank_statement",
           })
           .returning({ id: document.id });
         const [job] = await tx
@@ -182,6 +197,9 @@ export async function POST(request: Request) {
         { error: error.message },
         { status: error.status },
       );
+    }
+    if (error instanceof CsvError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
     }
     throw error;
   }

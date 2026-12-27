@@ -91,10 +91,11 @@ using the same database and encrypted provider credentials. The Compose project 
 | Bulk editing: categories, merchant, notes, transfer/cleared status and reviewed deletion                                                                                                                      | Done  |
 | Cash flow: recurring income/bills, reviewed transaction matching, 30/60/90-day forecasts and card statement payment tracking                                                                                  | Done  |
 | Import pipeline: upload → background job → review & dedupe → commit, restart recovery, review reminders                                                                                                       | Done  |
+| CSV import: column mapping with a preview, no AI needed                                                                                                                                                       | Done  |
 | Daily FX conversion, combined net worth and investment account totals                                                                                                                                         | Done  |
 | Hourly market prices for stocks, ETFs and crypto                                                                                                                                                              | Done  |
 | Hide amounts: app-wide switch plus a per-card eye to show or hide one card                                                                                                                                    | Done  |
-| Broker sync (IBKR Flex, Longbridge OpenAPI, moomoo OpenD), CSV statement import                                                                                                                               | Later |
+| Broker sync (Longbridge OpenAPI, moomoo OpenD)                                                                                                                                                                | Later |
 
 The full database schema for the later phases already exists (`src/server/db/schema`).
 
@@ -116,7 +117,7 @@ expire after ten minutes to recover from crashes. Actual usage can exceed the es
 monthly usage and admin reports show the actual tokens reported by providers.
 
 Open **Imports** (or **Import statement** on an account), pick the account and drop a PDF
-statement or a screenshot (PNG, JPEG or WebP, up to 20 MB). The file is stored under
+statement, a screenshot (PNG, JPEG or WebP, up to 20 MB) or a [CSV export](#csv-files). The file is stored under
 `UPLOAD_DIR` and read in the background by the default AI provider. With opencode this is
 `opencode-go/glm-5.3-flash`, which reads both text PDFs and images. Nothing is written to your
 accounts until you review it:
@@ -131,6 +132,24 @@ accounts until you review it:
   flagged. Committing is all-or-nothing, and the same statement line is never saved twice.
 - The same file cannot be uploaded twice. **Discard** removes the upload and anything staged
   from it; records already saved stay.
+
+### CSV files
+
+CSV exports are read directly on this instance: no AI provider is needed and nothing leaves it.
+After choosing the file, **Check the columns** shows what each column was taken to mean (date,
+description, money out, running balance…) next to how the rows will be read. Correct anything
+that is off, then review and save as with any other import.
+
+- **What works:** bank and card transactions; for investment accounts, trades and dividends or a
+  list of holdings. Files can use commas, semicolons or tabs, have lines above the column names,
+  and be in UTF-8, UTF-16, GB18030 or Windows-1252. The limit is 2 MB and 2,000 rows.
+- **Signs:** a card export that lists purchases as positive needs **Positive amounts are money
+  out**, which is ticked when most amounts are positive.
+- **Balances:** a running-balance column gives the opening and closing balance, but only when every
+  line follows from the one before. Otherwise the import is saved without a balance check.
+- **Categories** come from your merchant rules, since no AI reads the lines.
+- The columns chosen for an account are remembered for its next file with the same layout.
+- A holdings file saves no cash balance; add it to the entry on the account afterwards.
 
 For local development, run opencode yourself with the same password as `.env`:
 

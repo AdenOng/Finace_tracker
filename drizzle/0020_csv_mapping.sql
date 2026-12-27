@@ -1,0 +1,1 @@
+ALTER TABLE "document" ADD COLUMN "csv_mapping" jsonb;
