@@ -8,6 +8,7 @@
 #
 #   finfolio-backup          run the service
 #   finfolio-backup once     one backup, off-site copy and restore test, then exit
+#   finfolio-backup prune    only remove files past BACKUP_RETENTION_DAYS, then exit
 set -u
 umask 077
 
@@ -121,6 +122,35 @@ verify_due() {
   [ -z "$(find "$CONTROL/last-verify" -mtime -"$VERIFY_DAYS" 2> /dev/null)" ]
 }
 
+# finfolio-20260901-020000.dump and finfolio-uploads-20260901-020000.tar.gz -> 20260901020000
+stamp() { basename "$1" | tr -cd 0-9; }
+
+expired() { [ -n "$(find "$1" -mtime +"$RETENTION" 2> /dev/null)" ]; }
+
+prune() {
+  dumps=$(ls "$BACKUPS"/finfolio-[0-9]*.dump 2> /dev/null)
+  # Without a dump there is nothing the archives belong to, and no reason to thin them out.
+  [ -n "$dumps" ] || return 0
+  # The newest always stays, however old: a stopped backup must not erase the last one.
+  newest=$(printf '%s\n' "$dumps" | tail -n 1)
+  oldest=
+  for file in $dumps; do
+    if [ "$file" != "$newest" ] && expired "$file"; then
+      rm -f "$file"
+    else
+      oldest=${oldest:-$file}
+    fi
+  done
+  # Statements are archived only when they change, so a dump belongs with the last archive made
+  # before it, which can be much older. Only archives that no remaining dump needs may go.
+  needed=
+  for file in $(ls "$BACKUPS"/finfolio-uploads-[0-9]*.tar.gz 2> /dev/null); do
+    [ "$(stamp "$file")" -le "$(stamp "$oldest")" ] || break
+    [ -n "$needed" ] && expired "$needed" && rm -f "$needed"
+    needed=$file
+  done
+}
+
 run_backup() {
   # Marked before the request is cleared, so the app always sees one or the other.
   put in-progress "$(now)"
@@ -136,12 +166,13 @@ run_backup() {
   fi
   chmod 644 "$CONTROL/last-error" 2> /dev/null
   copy_offsite || { echo "off-site copy failed" >&2; failed=1; }
-  # The newest of each kind always stays, however old: a stopped backup must not erase the last one.
-  for kind in 'finfolio-[0-9]*.dump' 'finfolio-uploads-*.tar.gz'; do
-    keep=$(ls "$BACKUPS"/$kind 2> /dev/null | tail -n 1)
-    find "$BACKUPS" -maxdepth 1 -name "$kind" -mtime +"$RETENTION" ! -path "$keep" -delete
-  done
+  prune
 }
+
+if [ "${1:-}" = prune ]; then
+  prune
+  exit 0
+fi
 
 mkdir -p "$CONTROL" && chmod 777 "$CONTROL"
 # A dump interrupted by a restart never finished; do not report it as in progress.
