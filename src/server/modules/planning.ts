@@ -22,7 +22,7 @@ import {
   statementPaymentStatus,
 } from "~/lib/cash-flow";
 import { todayIso } from "~/lib/dates";
-import { isPlanned, recurringSeries } from "~/lib/recurring";
+import { recurringSeries, unplannedSeries } from "~/lib/recurring";
 import type { Database } from "~/server/db";
 import {
   cardPaymentAccount,
@@ -379,6 +379,7 @@ export async function recurringSuggestions(db: Database, scope: AccessScope) {
         id: financialAccount.id,
         name: financialAccount.name,
         type: financialAccount.type,
+        currency: financialAccount.currency,
       })
       .from(financialAccount)
       .where(
@@ -417,22 +418,29 @@ export async function recurringSuggestions(db: Database, scope: AccessScope) {
   ]);
   const accountOf = new Map(accounts.map((a) => [a.id, a]));
   const dismissed = new Set(dismissals.map((d) => d.key));
-  return recurringSeries(
+  // Plans are in the account's own currency, so an amount in another one cannot become a plan.
+  const found = recurringSeries(
     rows.filter((row) => accountOf.has(row.accountId)),
     today,
-  )
-    .filter(
-      (series) =>
-        !dismissed.has(series.key) &&
-        !schedules.some((schedule) => isPlanned(series, schedule)),
-    )
-    .map(({ transactionIds: _ids, merchantKey: _payee, ...series }) => {
-      const account = accountOf.get(series.accountId)!;
-      return {
-        ...series,
-        accountName: account.name,
-        /** Card payments are forecast through the card's bill, so they cannot be planned twice. */
-        onCard: !isCashFlowAccount(account.type),
-      };
-    });
+  ).filter(
+    (series) => series.currency === accountOf.get(series.accountId)!.currency,
+  );
+  return unplannedSeries(found, schedules)
+    .filter((series) => !dismissed.has(series.key))
+    .map(
+      ({
+        transactionIds: _ids,
+        merchantKey: _payee,
+        oneOfSeveral: _several,
+        ...series
+      }) => {
+        const account = accountOf.get(series.accountId)!;
+        return {
+          ...series,
+          accountName: account.name,
+          /** Card payments are forecast through the card's bill, so they cannot be planned twice. */
+          onCard: !isCashFlowAccount(account.type),
+        };
+      },
+    );
 }

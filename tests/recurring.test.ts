@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import { addDays } from "../src/lib/cash-flow";
 import {
-  isPlanned,
   type LedgerRow,
   merchantKey,
   recurringSeries,
+  unplannedSeries,
 } from "../src/lib/recurring";
 import * as schema from "../src/server/db/schema";
 import {
@@ -147,20 +147,52 @@ describe("recurring payments", () => {
       endDate: null,
       frequency: "monthly" as const,
     };
-    expect(isPlanned(series!, plan)).toBe(true);
-    expect(isPlanned(series!, { ...plan, startDate: "2026-08-20" })).toBe(
-      false,
+    const isPlanned = (changes: Partial<typeof plan> = {}) =>
+      unplannedSeries([series!], [{ ...plan, ...changes }]).length === 0;
+    expect(isPlanned()).toBe(true);
+    expect(isPlanned({ startDate: "2026-08-20" })).toBe(false);
+    expect(isPlanned({ amount: "-25" })).toBe(false);
+    expect(isPlanned({ name: "netflix.com singapore", amount: "-25" })).toBe(
+      true,
     );
-    expect(isPlanned(series!, { ...plan, amount: "-25" })).toBe(false);
-    expect(
-      isPlanned(series!, {
-        ...plan,
-        name: "netflix.com singapore",
-        amount: "-25",
-      }),
-    ).toBe(true);
-    expect(isPlanned(series!, { ...plan, amount: "19.98" })).toBe(false);
-    expect(isPlanned(series!, { ...plan, accountId: "other" })).toBe(false);
+    expect(isPlanned({ amount: "19.98" })).toBe(false);
+    expect(isPlanned({ accountId: "other" })).toBe(false);
+  });
+
+  test("a plan covers one of several subscriptions, the one nearest its amount", () => {
+    const description = "APPLE.COM/BILL";
+    const found = recurringSeries(
+      ["-4", "-16", "-30"].flatMap((amount, i) =>
+        months(Array<string>(6).fill(amount), { description }).map((r) => ({
+          ...r,
+          postedDate: addDays(r.postedDate, i * 7),
+        })),
+      ),
+      today,
+    );
+    const left = (...plans: [amount: string, name?: string][]) =>
+      unplannedSeries(
+        found,
+        plans.map(([amount, name = description]) => ({
+          accountId: "bank",
+          currency: "SGD",
+          name,
+          amount,
+          startDate: "2026-07-05",
+          endDate: null,
+          frequency: "monthly" as const,
+        })),
+      ).map((s) => s.amount);
+    expect(left()).toEqual(["-4", "-16", "-30"]);
+    expect(left(["-4"])).toEqual(["-16", "-30"]);
+    // The price went up a little since it was planned.
+    expect(left(["-15"], ["-4"])).toEqual(["-30"]);
+    expect(left(["-15"], ["-16"], ["-28"])).toEqual(["-4"]);
+    // Nothing like any of them.
+    expect(left(["-100"])).toHaveLength(3);
+    // Under another name, only the same amount around the same date counts.
+    expect(left(["-4", "Music"])).toEqual(["-16", "-30"]);
+    expect(left(["-5", "Music"])).toHaveLength(3);
   });
 });
 

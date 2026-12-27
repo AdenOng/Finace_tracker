@@ -18,6 +18,8 @@ export type RecurringSeries = {
   /** Stays the same as new payments arrive, so a dismissal keeps applying. */
   key: string;
   merchantKey: string;
+  /** The payee's payments were told apart by amount: it charges for several things. */
+  oneOfSeveral: boolean;
   accountId: string;
   currency: string;
   name: string;
@@ -127,7 +129,12 @@ export function recurringSeries(
   }
 
   const found: RecurringSeries[] = [];
-  const add = (key: string, payee: string, list: LedgerRow[]) => {
+  const add = (
+    key: string,
+    payee: string,
+    list: LedgerRow[],
+    oneOfSeveral = false,
+  ) => {
     const pattern = detect(list);
     if (!pattern) return false;
     const last = list.at(-1)!;
@@ -151,6 +158,7 @@ export function recurringSeries(
     found.push({
       key,
       merchantKey: payee,
+      oneOfSeveral,
       accountId: last.accountId,
       currency: last.currency,
       name: (last.merchant ?? last.description).trim().slice(0, 120),
@@ -184,7 +192,8 @@ export function recurringSeries(
       byAmount.set(amount, [...(byAmount.get(amount) ?? []), row]);
     }
     if (byAmount.size === 1) continue;
-    for (const [amount, same] of byAmount) add(`${key}:${amount}`, payee, same);
+    for (const [amount, same] of byAmount)
+      add(`${key}:${amount}`, payee, same, true);
   }
   return found.sort(
     (a, b) =>
@@ -192,37 +201,25 @@ export function recurringSeries(
   );
 }
 
-/** Whether a plan already covers the series, by name or by an equal amount around the same date. */
-export function isPlanned(
-  series: RecurringSeries,
-  schedule: {
-    accountId: string;
-    currency: string;
-    name: string;
-    amount: string;
-    startDate: string;
-    endDate: string | null;
-    frequency: RecurringFrequency;
-  },
-) {
-  if (
-    schedule.accountId !== series.accountId ||
-    schedule.currency !== series.currency ||
-    new Decimal(schedule.amount).isPositive() !==
-      new Decimal(series.amount).isPositive()
-  )
-    return false;
-  const sameAmount = new Decimal(schedule.amount).equals(series.amount);
-  if (merchantKey(schedule.name) === series.merchantKey)
-    // Several plans can share a payee; a changed or varying price is still the same payment.
-    return sameAmount || schedule.frequency === series.frequency;
-  if (!sameAmount || schedule.frequency !== series.frequency) return false;
+type Plan = {
+  accountId: string;
+  currency: string;
+  name: string;
+  amount: string;
+  startDate: string;
+  endDate: string | null;
+  frequency: RecurringFrequency;
+};
+
+/** Whether a plan falls due around the same dates as the series. */
+function sameDates(series: RecurringSeries, plan: Plan) {
   // The plan may start later than the next payment, so compare the first date they could share.
-  const from = addDays(series.nextDate, -7);
+  const near = addDays(series.nextDate, -7);
+  const from = plan.startDate > near ? plan.startDate : near;
   const [planned] = occurrenceDates(
-    { ...schedule, endDate: null },
-    schedule.startDate > from ? schedule.startDate : from,
-    addDays(schedule.startDate > from ? schedule.startDate : from, 366),
+    { ...plan, endDate: null },
+    from,
+    addDays(from, 366),
   );
   return (
     !!planned &&
@@ -236,4 +233,54 @@ export function isPlanned(
       addDays(planned, 7),
     ).length > 0
   );
+}
+
+/**
+ * The series no plan covers yet. Each plan covers one series at most, so planning one of several
+ * subscriptions with the same payee keeps the others on offer.
+ */
+export function unplannedSeries<S extends RecurringSeries>(
+  found: S[],
+  plans: Plan[],
+): S[] {
+  const left = new Set(found);
+  const free = new Set(plans);
+  const difference = (series: S, plan: Plan) =>
+    new Decimal(series.amount).minus(plan.amount).abs();
+  const samePayee = (series: S, plan: Plan) =>
+    merchantKey(plan.name) === series.merchantKey;
+  // From the surest sign to the weakest.
+  const rules: ((series: S, plan: Plan) => boolean)[] = [
+    (series, plan) =>
+      samePayee(series, plan) && difference(series, plan).isZero(),
+    // A changed or varying price is still the same payment. Where the payee charges for several
+    // things, the amounts have to be near each other to tell which one was planned.
+    (series, plan) =>
+      samePayee(series, plan) &&
+      plan.frequency === series.frequency &&
+      (!series.oneOfSeveral ||
+        close(new Decimal(series.amount), new Decimal(plan.amount))),
+    // The plan may have been given another name.
+    (series, plan) =>
+      difference(series, plan).isZero() &&
+      plan.frequency === series.frequency &&
+      sameDates(series, plan),
+  ];
+  for (const covers of rules)
+    for (const plan of free) {
+      const [covered] = [...left]
+        .filter(
+          (series) =>
+            plan.accountId === series.accountId &&
+            plan.currency === series.currency &&
+            new Decimal(plan.amount).isPositive() ===
+              new Decimal(series.amount).isPositive() &&
+            covers(series, plan),
+        )
+        .sort((a, b) => difference(a, plan).comparedTo(difference(b, plan)));
+      if (!covered) continue;
+      left.delete(covered);
+      free.delete(plan);
+    }
+  return [...left];
 }
