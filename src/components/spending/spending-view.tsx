@@ -11,6 +11,7 @@ import { TRPCClientError } from "@trpc/client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AmountsScope } from "~/components/finance/privacy";
+import { BudgetsCard } from "~/components/spending/budgets-card";
 import {
   BulkEditDrawer,
   type BulkAction,
@@ -21,6 +22,7 @@ import {
   nextSpendingCursor,
   SPENDING_PAGE_SIZE,
 } from "~/components/spending/pagination";
+import { SpendingTrendCard } from "~/components/spending/spending-trend-card";
 import { TransactionDrawer } from "~/components/spending/transaction-drawer";
 import { Button } from "~/components/ui/button";
 import { FlashNotice } from "~/components/ui/flash-notice";
@@ -159,8 +161,7 @@ export function SpendingView({
   const openAccounts = accounts.filter((a) => !a.archivedAt);
   const invalidate = () =>
     Promise.all([
-      utils.spending.list.invalidate(),
-      utils.spending.summary.invalidate(),
+      utils.spending.invalidate(),
       utils.reconciliation.invalidate(),
       utils.merchantRules.preview.invalidate(),
     ]);
@@ -384,6 +385,18 @@ export function SpendingView({
           data={summary.data}
           error={summary.error}
         />
+
+        <div className="grid items-start gap-5 lg:grid-cols-[3fr_2fr]">
+          <SpendingTrendCard
+            month={month}
+            categories={categories}
+            onMonthChange={(next) => {
+              setSelected(new Set());
+              setMonth(next);
+            }}
+          />
+          <BudgetsCard month={month} categories={categories} />
+        </div>
 
         <AmountsScope
           scope="spending-transactions"

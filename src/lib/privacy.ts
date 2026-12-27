@@ -25,6 +25,8 @@ export const amountScopes = [
   "cash-flow-schedules",
   "cash-flow-occurrences",
   "spending-summary",
+  "spending-trend",
+  "spending-budgets",
   "spending-transactions",
   "workspace-value",
   "workspace-allocation",

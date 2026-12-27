@@ -65,6 +65,13 @@ const account = {
   archivedAt: null,
 };
 
+/** Empty answers for the cards around the transaction list. */
+function spendingCards(path: string) {
+  if (path === "spending.trend")
+    return { currency: "SGD", fxAsOf: null, unconverted: [], months: [] };
+  if (path === "spending.budgets.list") return { fxAsOf: null, budgets: [] };
+}
+
 async function render(
   child: ReactNode,
   respond: (path: string, input: unknown) => unknown = () => undefined,
@@ -305,7 +312,7 @@ test("Spending writes account filters to the URL and exports the filtered result
     (path) => {
       if (path === "spending.list") return [row];
       if (path === "spending.export") throw exportFailure;
-      return [];
+      return spendingCards(path) ?? [];
     },
   );
   try {
@@ -421,9 +428,9 @@ test("Combobox keeps the typed filter when its parent re-renders", async () => {
       search.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await view.rerender(<Parent tick={1} />);
-    const options = [
-      ...view.container.querySelectorAll('[role="option"]'),
-    ].map((o) => o.textContent);
+    const options = [...view.container.querySelectorAll('[role="option"]')].map(
+      (o) => o.textContent,
+    );
     expect(search.value).toBe("groc");
     expect(options).toEqual(["Groceries"]);
   } finally {
@@ -439,7 +446,7 @@ test("Spending month arrows do not refetch search results", async () => {
       hasExplicitMonth
       initialSearch="coffee"
     />,
-    () => [],
+    (path) => spendingCards(path) ?? [],
   );
   try {
     const listCalls = () =>

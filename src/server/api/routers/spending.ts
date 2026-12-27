@@ -3,7 +3,6 @@ import { TRPCError } from "@trpc/server";
 import Decimal from "decimal.js";
 import {
   and,
-  asc,
   type Column,
   desc,
   eq,
@@ -37,7 +36,6 @@ import {
   financialAccount,
   transaction,
   transferLink,
-  userSettings,
 } from "~/server/db/schema";
 import {
   type AccessScope,
@@ -45,7 +43,7 @@ import {
   resolveWorkspaceScope,
   writableBy,
 } from "~/server/lib/access";
-import { shiftMonth } from "~/lib/dates";
+import { budgetsRouter } from "./budgets";
 import { requireWritableAccount } from "~/server/modules/accounts/ownership";
 import {
   checkCategory,
@@ -63,6 +61,12 @@ import {
   classifyTransaction,
   loadClassificationCategories,
 } from "~/server/modules/spending/classification";
+import {
+  displayCurrency,
+  monthRange,
+  monthSummary,
+  spendingTrend,
+} from "~/server/modules/spending/summary";
 import { clearTransactionTransferReview } from "~/server/modules/transfers/store";
 import { ratesInto } from "~/server/modules/portfolio/holdings";
 import { convertAmounts } from "~/server/modules/portfolio/valuation";
@@ -81,49 +85,6 @@ const cursorInput = z.object({
   id: z.uuid(),
 });
 const PAGE_SIZE = 100;
-
-/** First day of `month` and of the month after, as ISO dates. */
-function monthRange(month: string) {
-  return { start: `${month}-01`, end: `${shiftMonth(month, 1)}-01` };
-}
-
-/** Money out and in per category and currency for a month, transfers excluded. */
-function monthSummary(
-  db: Pick<Database, "select">,
-  scope: AccessScope,
-  month: string,
-  accountId?: string,
-) {
-  const { start, end } = monthRange(month);
-  return db
-    .select({
-      categoryId: transaction.categoryId,
-      categoryName: category.name,
-      categoryColor: category.color,
-      currency: transaction.currency,
-      spent: sql<string>`coalesce(sum(-${transaction.amount}) filter (where ${transaction.amount} < 0), 0)::text`,
-      received: sql<string>`coalesce(sum(${transaction.amount}) filter (where ${transaction.amount} > 0), 0)::text`,
-      count: sql<number>`count(*)::int`,
-    })
-    .from(transaction)
-    .leftJoin(category, eq(category.id, transaction.categoryId))
-    .where(
-      and(
-        readableAccount(scope, transaction.ownerId, transaction.accountId),
-        eq(transaction.isTransfer, false),
-        accountId ? eq(transaction.accountId, accountId) : undefined,
-        gte(transaction.postedDate, start),
-        lt(transaction.postedDate, end),
-      ),
-    )
-    .groupBy(
-      transaction.categoryId,
-      category.name,
-      category.color,
-      transaction.currency,
-    )
-    .orderBy(asc(transaction.currency), asc(category.name));
-}
 
 const transactionInput = z.object({
   accountId: z.uuid(),
@@ -172,7 +133,9 @@ async function spendingRows(
       categoryName: category.name,
       categoryColor: category.color,
       isTransfer: transaction.isTransfer,
-      transferLinkId: sql<string | null>`coalesce(${outgoingLink.id}, ${incomingLink.id})`,
+      transferLinkId: sql<
+        string | null
+      >`coalesce(${outgoingLink.id}, ${incomingLink.id})`,
       notes: transaction.notes,
       source: transaction.source,
       categorySource: transaction.categorySource,
@@ -216,7 +179,10 @@ async function spendingRows(
           ? eq(transaction.accountId, input.accountId)
           : undefined,
         input.uncategorised
-          ? and(isNull(transaction.categoryId), eq(transaction.isTransfer, false))
+          ? and(
+              isNull(transaction.categoryId),
+              eq(transaction.isTransfer, false),
+            )
           : input.categoryId
             ? or(
                 eq(transaction.categoryId, input.categoryId),
@@ -235,18 +201,32 @@ async function spendingRows(
 
 /** Day-to-day money in and out of bank, card and cash accounts. */
 export const spendingRouter = createTRPCRouter({
-  get: protectedProcedure.input(z.object({ id: z.uuid() })).query(async ({ ctx, input }) => {
-    const [row] = await ctx.db.select({
-      ...getTableColumns(transaction), accountName: financialAccount.name,
-      categoryName: category.name,
-    }).from(transaction)
-      .innerJoin(financialAccount, eq(financialAccount.id, transaction.accountId))
-      .leftJoin(category, eq(category.id, transaction.categoryId))
-      .where(and(eq(transaction.id, input.id), writableBy(ctx.scope, transaction.ownerId)))
-      .limit(1);
-    if (!row) throw new TRPCError({ code: "NOT_FOUND" });
-    return row;
-  }),
+  budgets: budgetsRouter,
+  get: protectedProcedure
+    .input(z.object({ id: z.uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select({
+          ...getTableColumns(transaction),
+          accountName: financialAccount.name,
+          categoryName: category.name,
+        })
+        .from(transaction)
+        .innerJoin(
+          financialAccount,
+          eq(financialAccount.id, transaction.accountId),
+        )
+        .leftJoin(category, eq(category.id, transaction.categoryId))
+        .where(
+          and(
+            eq(transaction.id, input.id),
+            writableBy(ctx.scope, transaction.ownerId),
+          ),
+        )
+        .limit(1);
+      if (!row) throw new TRPCError({ code: "NOT_FOUND" });
+      return row;
+    }),
   list: protectedProcedure
     .input(
       listInput.extend({
@@ -302,16 +282,10 @@ export const spendingRouter = createTRPCRouter({
         ctx.scope,
         input.workspaceId,
       );
-      const [rows, settings] = await Promise.all([
+      const [rows, target] = await Promise.all([
         monthSummary(ctx.db, scope, input.month),
-        ctx.db
-          .select({ currency: userSettings.displayCurrency })
-          .from(userSettings)
-          .where(eq(userSettings.userId, ctx.scope.userId))
-          .limit(1),
+        displayCurrency(ctx.db, scope),
       ]);
-      const target =
-        scope.workspace?.displayCurrency ?? settings[0]?.currency ?? "SGD";
       const { rates, asOf } = await ratesInto(
         ctx.db,
         target,
@@ -351,6 +325,24 @@ export const spendingRouter = createTRPCRouter({
       };
     }),
 
+  /** Money out and in per month in the display currency, for the trend chart. */
+  trend: protectedProcedure
+    .input(
+      z.object({
+        month: monthInput,
+        months: z.number().int().min(2).max(24).default(6),
+        workspaceId: z.uuid().optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const scope = await resolveWorkspaceScope(
+        ctx.db,
+        ctx.scope,
+        input.workspaceId,
+      );
+      return spendingTrend(ctx.db, scope, input);
+    }),
+
   create: protectedProcedure
     .input(transactionInput.extend({ idempotencyKey: z.uuid().optional() }))
     .mutation(async ({ ctx, input }) =>
@@ -378,20 +370,34 @@ export const spendingRouter = createTRPCRouter({
         const { idempotencyKey, ...values } = input;
         const fingerprint = `manual:${idempotencyKey ?? randomUUID()}`;
         if (idempotencyKey) {
-          const [existing] = await tx.select().from(transaction).where(and(
-            eq(transaction.accountId, input.accountId),
-            eq(transaction.fingerprint, fingerprint),
-            writableBy(ctx.scope, transaction.ownerId),
-          )).limit(1);
+          const [existing] = await tx
+            .select()
+            .from(transaction)
+            .where(
+              and(
+                eq(transaction.accountId, input.accountId),
+                eq(transaction.fingerprint, fingerprint),
+                writableBy(ctx.scope, transaction.ownerId),
+              ),
+            )
+            .limit(1);
           if (existing) {
-            if (existing.postedDate !== input.postedDate ||
-                existing.description !== input.description ||
-                !new Decimal(existing.amount).eq(input.amount) ||
-                existing.currency !== currency || existing.notes !== input.notes ||
-                existing.merchant !== input.merchant ||
-                existing.categoryId !== classification.categoryId ||
-                existing.isTransfer !== classification.isTransfer || existing.cleared !== input.cleared) {
-              throw new TRPCError({ code: "CONFLICT", message: "This save was already used for a different transaction. Refresh spending before trying again." });
+            if (
+              existing.postedDate !== input.postedDate ||
+              existing.description !== input.description ||
+              !new Decimal(existing.amount).eq(input.amount) ||
+              existing.currency !== currency ||
+              existing.notes !== input.notes ||
+              existing.merchant !== input.merchant ||
+              existing.categoryId !== classification.categoryId ||
+              existing.isTransfer !== classification.isTransfer ||
+              existing.cleared !== input.cleared
+            ) {
+              throw new TRPCError({
+                code: "CONFLICT",
+                message:
+                  "This save was already used for a different transaction. Refresh spending before trying again.",
+              });
             }
             return { id: existing.id };
           }

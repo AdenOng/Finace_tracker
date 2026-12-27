@@ -9,9 +9,11 @@ import {
   text,
   unique,
   uuid,
+  varchar,
 } from "drizzle-orm/pg-core";
 import { id, money, timestamps } from "./_columns";
 import { user } from "./auth";
+import { category } from "./catalog";
 import { financialAccount, transaction } from "./finance";
 
 export const recurringFrequency = pgEnum("recurring_frequency", [
@@ -104,5 +106,29 @@ export const cardStatement = pgTable(
     index("card_statement_owner_idx").on(t.ownerId),
     check("card_statement_amount_ck", sql`${t.amountDue} >= 0`),
     check("card_statement_dates_ck", sql`${t.dueDate} > ${t.statementDate}`),
+  ],
+);
+
+/** What someone plans to spend in a month, for one category (and its subcategories) or overall. */
+export const categoryBudget = pgTable(
+  "category_budget",
+  {
+    id: id(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Null budgets everything spent in the month. */
+    categoryId: uuid("category_id").references(() => category.id, {
+      onDelete: "cascade",
+    }),
+    amount: money("amount").notNull(),
+    currency: varchar("currency", { length: 3 }).notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    unique("category_budget_owner_category_uq")
+      .on(t.ownerId, t.categoryId)
+      .nullsNotDistinct(),
+    check("category_budget_amount_ck", sql`${t.amount} > 0`),
   ],
 );

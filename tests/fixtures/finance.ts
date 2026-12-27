@@ -139,7 +139,7 @@ export function setupFinance() {
     ratesRequest.mockReset();
     ratesRequest.mockResolvedValue([]);
     await engine.exec(
-      "TRUNCATE TABLE workspace, audit_log, financial_account, security, fx_rate, user_settings, merchant_rule, networth_snapshot CASCADE",
+      "TRUNCATE TABLE workspace, audit_log, financial_account, security, fx_rate, user_settings, merchant_rule, networth_snapshot, category_budget CASCADE",
     );
   });
   afterAll(() => {

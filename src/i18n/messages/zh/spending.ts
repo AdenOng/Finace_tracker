@@ -247,5 +247,48 @@ const spending: Translation<typeof en> = {
     unlink: "取消配对",
     reviewAgain: "重新核对",
   },
+  trend: {
+    title: "支出趋势",
+    description: "每月支出，不含转账。",
+    period: "时间范围",
+    lastMonths: message<[n: number]>("{0} 个月"),
+    category: "趋势图显示的分类",
+    allSpending: "全部支出",
+    empty: "这几个月暂无支出。",
+    chartLabel: message<[from: string, to: string]>(
+      "{0}至{1}的每月支出。选择月份即可打开。",
+    ),
+    average: "平均",
+    net: "收支差额",
+    month: "月份",
+    showTable: "以表格显示",
+    unconverted: message<[currencies: string]>(
+      "暂无 {0} 的汇率，相关金额未计入。",
+    ),
+    fxNote:
+      message<[currency: string, date: string]>(
+        "按最新汇率（{1}）折算为 {0}。",
+      ),
+  },
+  budgets: {
+    title: "预算",
+    description: "你每月计划的支出。",
+    overall: "全部支出",
+    edit: "编辑预算",
+    setFirst: "设置预算",
+    empty: "为全部支出或某个分类设置每月上限，随时查看剩余额度。",
+    spentOf: message<[spent: string, amount: string]>("{0} / {1}"),
+    left: message<[amount: string]>("剩余 {0}"),
+    over: message<[amount: string]>("超出预算 {0}"),
+    unconverted: message<[currencies: string]>(
+      "暂无 {0} 的汇率，相关支出未计入。",
+    ),
+    drawerDescription: "每月使用相同的金额。分类预算包含其子分类。",
+    budgetFor: "预算对象",
+    choose: "选择分类",
+    monthlyAmount: "每月金额",
+    amountHint: "以你的显示货币计算。",
+    add: "添加预算",
+  },
 };
 export default spending;

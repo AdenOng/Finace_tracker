@@ -4,30 +4,12 @@ import Decimal from "decimal.js";
 import { useState } from "react";
 
 import { useLocale, useT } from "~/i18n/client";
+import { compactNumber, niceTicks } from "~/lib/chart";
 import { cn } from "~/lib/cn";
 import { formatDate, formatMoney } from "~/lib/format";
 import type { RouterOutputs } from "~/trpc/react";
 
 type Forecast = RouterOutputs["planning"]["overview"]["forecasts"][number];
-
-const compact = new Intl.NumberFormat("en-SG", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
-
-/** Three or four round values spanning [min, max]. */
-function niceTicks(min: number, max: number) {
-  const span = max - min || Math.abs(max) || 1;
-  const raw = span / 3;
-  const power = 10 ** Math.floor(Math.log10(raw));
-  const step =
-    [1, 2, 2.5, 5, 10].map((m) => m * power).find((s) => s >= raw) ??
-    10 * power;
-  const low = Math.floor(min / step) * step;
-  const high = Math.ceil(max / step) * step;
-  const count = Math.min(6, Math.round((high - low) / step) + 1);
-  return [...new Set(Array.from({ length: count }, (_, i) => low + i * step))];
-}
 
 export function ForecastChart({
   points,
@@ -60,16 +42,16 @@ export function ForecastChart({
     yMax === yMin ? 50 : (1 - (value - yMin) / (yMax - yMin)) * 100;
 
   const path = numeric
-    .map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(3)},${y(v).toFixed(3)}`)
+    .map(
+      (v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(3)},${y(v).toFixed(3)}`,
+    )
     .join(" ");
 
   const hasZeroLine = yMin <= 0 && yMax >= 0;
   const dipsBelowZero = minVal < 0;
   const focusIndex = active;
   const focus = focusIndex === null ? null : valid[focusIndex]!;
-  const focusEvents = focus
-    ? events.filter((e) => e.date === focus.date)
-    : [];
+  const focusEvents = focus ? events.filter((e) => e.date === focus.date) : [];
 
   const formatVal = (val: string) =>
     currency ? formatMoney(val, currency) : new Decimal(val).toFixed(2);
@@ -91,7 +73,7 @@ export function ForecastChart({
               className="absolute right-0 -translate-y-1/2"
               style={{ top: `${y(tick)}%` }}
             >
-              <span className="sensitive">{compact.format(tick)}</span>
+              <span className="sensitive">{compactNumber.format(tick)}</span>
             </span>
           ))}
         </div>

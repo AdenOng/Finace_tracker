@@ -57,7 +57,6 @@ to exercise the configured OpenCode service with synthetic statements and an iso
 The latter makes real AI requests. `.github/workflows/android.yml` runs backend/mobile checks
 and builds an Android test APK without production credentials.
 
-
 ## Project location
 
 The active Finfolio app lives in the `Finace_tracker` repository. Run the Bun and Docker
@@ -86,6 +85,7 @@ using the same database and encrypted provider credentials. The Compose project 
 | Portfolio: manual balance and holdings entries, net worth in the display currency                                                                                                                             | Done  |
 | Net-worth history: daily figures, an estimate at past market prices backfilled a year before the first entry, filterable by group                                                                             | Done  |
 | Spending: manual transactions, monthly summary by category, transfers excluded, search and CSV export                                                                                                         | Done  |
+| Spending trends by month and category, monthly budgets                                                                                                                                                        | Done  |
 | Reconciliation: statement-period review, exact balance checks, protected entries and reopening                                                                                                                | Done  |
 | Merchant rules: per-user text matching, automatic categorization and previewed application                                                                                                                    | Done  |
 | Bulk editing: categories, merchant, notes, transfer/cleared status and reviewed deletion                                                                                                                      | Done  |
@@ -240,6 +240,11 @@ never merges another account or moves its records.
   merchant or note across all months (newest 500 matches; account and category filters still
   apply). **Export CSV** downloads the transactions currently listed. Text that a spreadsheet
   would treat as a formula is prefixed with `'`.
+- **Trend:** the chart shows money out for the last 6 or 12 months, for everything or one category
+  (subcategories included). Choose a month to open it. The average covers finished months only.
+- **Budgets:** set a monthly limit for all spending or for a category, which includes its
+  subcategories. The same amount applies to every month. Budgets are private to you, count money
+  out as shown in the monthly overview (refunds are money in), and warn from 90%.
 - **Other currencies:** the overview's spending card converts every currency into your display
   currency at the latest exchange rate; a currency without a rate is named instead of counted.
   The Spending page keeps each currency's totals separate.
@@ -339,13 +344,13 @@ opencode auth login           # on the host, once — signs in to your opencode 
 docker compose up -d --build  # db, opencode, app, nightly backup
 ```
 
-| Service       | Purpose                                                                                                         |
-| ------------- | --------------------------------------------------------------------------------------------------------------- |
-| `db`          | Postgres 17, volume `pgdata`                                                                                    |
-| `opencode`    | `opencode serve`, headless, all tools disabled, basic-auth protected. Mounts your host `auth.json`              |
-| `app`         | Next.js standalone server. Runs migrations and seeding on start                                                 |
+| Service       | Purpose                                                                                                           |
+| ------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `db`          | Postgres 17, volume `pgdata`                                                                                      |
+| `opencode`    | `opencode serve`, headless, all tools disabled, basic-auth protected. Mounts your host `auth.json`                |
+| `app`         | Next.js standalone server. Runs migrations and seeding on start                                                   |
 | `backup`      | Database and statement files once a day into `./backups`, restore-tested weekly, optional encrypted off-site copy |
-| `cloudflared` | Optional (`--profile tunnel`). If you already run a tunnel, point it at `http://<host>:3000`                    |
+| `cloudflared` | Optional (`--profile tunnel`). If you already run a tunnel, point it at `http://<host>:3000`                      |
 
 Set `BETTER_AUTH_URL` to the public Cloudflare hostname in production so cookies and passkeys
 work. Putting Cloudflare Access in front of `/admin` is a cheap extra layer.

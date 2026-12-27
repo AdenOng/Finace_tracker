@@ -260,5 +260,49 @@ const spending = {
     unlink: "Unlink",
     reviewAgain: "Review again",
   },
+  trend: {
+    title: "Spending trend",
+    description: "Money out each month, transfers excluded.",
+    period: "Period",
+    lastMonths: message<[n: number]>("{0} months"),
+    category: "Category shown in the trend",
+    allSpending: "All spending",
+    empty: "No spending in these months yet.",
+    chartLabel: message<[from: string, to: string]>(
+      "Money out per month from {0} to {1}. Choose a month to open it.",
+    ),
+    average: "Average",
+    net: "In minus out",
+    month: "Month",
+    showTable: "Show as a table",
+    unconverted: message<[currencies: string]>(
+      "No exchange rate for {0} yet, so those amounts are left out.",
+    ),
+    fxNote: message<[currency: string, date: string]>(
+      "Converted to {0} at the latest rates ({1}).",
+    ),
+  },
+  budgets: {
+    title: "Budgets",
+    description: "What you plan to spend each month.",
+    overall: "All spending",
+    edit: "Edit budgets",
+    setFirst: "Set a budget",
+    empty:
+      "Set a monthly limit for everything you spend, or for one category, and see how much is left.",
+    spentOf: message<[spent: string, amount: string]>("{0} of {1}"),
+    left: message<[amount: string]>("{0} left"),
+    over: message<[amount: string]>("{0} over budget"),
+    unconverted: message<[currencies: string]>(
+      "Spending in {0} is left out: no exchange rate yet.",
+    ),
+    drawerDescription:
+      "The same amount applies to every month. A category's budget includes its subcategories.",
+    budgetFor: "Budget for",
+    choose: "Choose a category",
+    monthlyAmount: "Monthly amount",
+    amountHint: "In your display currency.",
+    add: "Add budget",
+  },
 };
 export default spending;

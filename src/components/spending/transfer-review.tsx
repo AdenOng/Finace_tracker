@@ -76,7 +76,7 @@ export function TransferReview() {
     setError(null);
     await Promise.all([
       utils.transfers.invalidate(),
-      utils.spending.list.invalidate(),
+      utils.spending.invalidate(),
     ]);
   };
   const options = {
