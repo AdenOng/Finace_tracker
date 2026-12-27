@@ -344,7 +344,7 @@ docker compose up -d --build  # db, opencode, app, nightly backup
 | `db`          | Postgres 17, volume `pgdata`                                                                                    |
 | `opencode`    | `opencode serve`, headless, all tools disabled, basic-auth protected. Mounts your host `auth.json`              |
 | `app`         | Next.js standalone server. Runs migrations and seeding on start                                                 |
-| `backup`      | `pg_dump` once a day into `./backups`, kept `BACKUP_RETENTION_DAYS` (14). Also on request from **Admin → Data** |
+| `backup`      | Database and statement files once a day into `./backups`, restore-tested weekly, optional encrypted off-site copy |
 | `cloudflared` | Optional (`--profile tunnel`). If you already run a tunnel, point it at `http://<host>:3000`                    |
 
 Set `BETTER_AUTH_URL` to the public Cloudflare hostname in production so cookies and passkeys
@@ -364,8 +364,9 @@ revoked or already-used reset tokens never trigger password hashing.
 This app does not provide end-to-end encryption against its operator. Admins can download
 database backups containing every user's financial records, and account-recovery controls can
 reset passwords and two-factor enrollment. Backup downloads and recovery actions are audited.
-Uploaded statement files and database dumps are not encrypted by the application; protect the
-host volumes and backup storage with disk encryption and restricted access.
+Uploaded statement files and local backups are not encrypted by the application; protect the
+host volumes and backup storage with disk encryption and restricted access. Off-site copies are
+always encrypted (see [Backups and restore](#backups-and-restore)).
 
 Uploading a statement sends its text or images to the configured AI provider and, on failure,
 may send it to the configured fallback. Review those providers' retention policies before using
@@ -420,20 +421,55 @@ Chinese file is typed against its English counterpart, so a missing or extra key
 
 ### Backups and restore
 
-The `backup` service writes `finfolio-YYYYMMDD-HHMMSS.dump` files to `./backups`, which the app
-also mounts (`BACKUP_DIR`). **Admin → Data** lists them, downloads them (each download is logged)
-and can ask for one now; the service picks the request up within a minute. To restore:
+Once a day the `backup` service (`docker/backup/`) writes to `./backups`, which the app also mounts
+(`BACKUP_DIR`):
+
+- `finfolio-YYYYMMDD-HHMMSS.dump`: the database.
+- `finfolio-uploads-YYYYMMDD-HHMMSS.tar.gz`: the uploaded statement files, on days they changed.
+
+**Admin → Data** lists them, downloads them (each download is logged) and can ask for one now; the
+service picks the request up within a minute. Files older than `BACKUP_RETENTION_DAYS` are removed,
+but the newest of each kind always stays.
+
+Every `BACKUP_VERIFY_DAYS` (7) the service restores the newest dump into a throwaway Postgres
+server inside its own container and counts what came back. The live database is not touched. A
+failed test shows on the admin status page.
+
+To restore, stop the app, load the database, unpack the statement files and start it again:
 
 ```bash
 docker compose stop app
 docker compose exec -T db pg_restore --clean --if-exists -U finfolio -d finfolio \
   < backups/finfolio-YYYYMMDD-HHMMSS.dump
+docker compose run --rm --no-deps -T --user root --entrypoint tar app -xzf - -C /app/data \
+  < backups/finfolio-uploads-YYYYMMDD-HHMMSS.tar.gz
 docker compose start app
 ```
 
-Dumps do not contain `APP_ENCRYPTION_KEY`; keep your `.env` with them or stored API keys cannot be
-decrypted. After updating `docker-compose.yml`, run `docker compose up -d` once so the app gets
-the `./backups` mount and the backup service its new loop.
+Backups do not contain `APP_ENCRYPTION_KEY`; keep your `.env` with them or stored API keys and
+broker tokens cannot be decrypted.
+
+#### Off-site copy
+
+Backups on the same machine do not survive losing it. The service can also send each file to any
+[rclone](https://rclone.org/overview/) destination (S3, R2, Backblaze, Google Drive, a NAS…),
+encrypted with [age](https://age-encryption.org) first. It refuses to send anything unencrypted.
+
+```bash
+# 1. Make a key pair. Store the printed private key OFF this machine, e.g. in a password manager.
+docker compose run --rm --no-deps --entrypoint age-keygen backup
+# 2. Set up a destination, here one called "r2".
+docker compose run --rm --no-deps --entrypoint rclone backup config
+# 3. In .env, then `docker compose up -d backup`:
+BACKUP_REMOTE=r2:finfolio-backups
+BACKUP_AGE_RECIPIENT=age1...   # the public key from step 1
+```
+
+Decrypt a file with `age -d -i key.txt -o finfolio.dump finfolio-….dump.age`. Without the private
+key the off-site copies are unreadable, also to you. Files are never removed off-site; set a
+lifecycle rule at the destination if you want old ones to expire.
+
+After updating from a version without `docker/backup/`, run `docker compose up -d --build` once.
 
 ### Housekeeping
 

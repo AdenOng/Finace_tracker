@@ -109,6 +109,22 @@ const adminManage: Translation<typeof en> = {
     >(" 将新增 {0} 个，更新 {1} 个，{2} 个保持不变。"),
   },
   data: {
+    restoreTestPassed: message<
+      [date: string, users: string, accounts: string, transactions: string]
+    >("恢复测试通过（{0}）：已还原 {1} 位用户、{2} 个账户和 {3} 笔交易。"),
+    restoreTestFailed: message<[date: string]>(
+      "恢复测试失败（{0}）。最新备份可能无法使用。",
+    ),
+    restoreTestPending: "尚未进行恢复测试。",
+    offsiteCopied: message<[date: string]>(
+      "异地加密副本已是最新，最近发送于 {0}。",
+    ),
+    offsiteFailed: message<[date: string]>("异地副本发送失败（{0}）。"),
+    offsiteOff:
+      "没有异地副本。如果这台机器损坏，备份也会一起丢失。请设置 BACKUP_REMOTE 和 BACKUP_AGE_RECIPIENT，将加密副本发送到其他位置。",
+    uploadsArchive: "对账单文件",
+    databaseDump: "数据库",
+    contents: "内容",
     backupRequested: "备份请求已提交，备份服务将在一分钟内处理。",
     backupServiceUnavailable:
       "备份请求已提交，但备份服务未运行，启动后才会处理。",
@@ -185,7 +201,7 @@ const adminManage: Translation<typeof en> = {
     addTheseDefaults: "添加这些默认数据？",
     applyPack: "应用数据包",
     backupSchedule: message<[directory: string, days: number]>(
-      "每晚使用 pg_dump 备份至 {0}，保留 {1} 天。",
+      "每晚将数据库和新增的对账单文件备份至 {0}，保留 {1} 天。",
     ),
     serviceHeartbeat: message<[time: string]>("运行中，最近报告时间：{0}。"),
     serviceLastSeen: message<[time: string]>("未运行，最后在线时间：{0}。"),

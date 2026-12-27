@@ -57,7 +57,12 @@ export function BackupsAdmin() {
     onError: error,
   });
   const { service } = data;
-  const latest = data.backups[0];
+  const latest = data.backups.find((b) => b.kind === "database");
+  const { offsite, verify } = service;
+  const [, users = "0", accounts = "0", transactions = "0"] =
+    verify?.detail.split(" ") ?? [];
+  const when = (date: Date | null) =>
+    date ? formatRelative(date, undefined, locale) : "";
 
   return (
     <div className="space-y-6">
@@ -127,6 +132,35 @@ export function BackupsAdmin() {
               )}
             </StatusLine>
           ) : null}
+          <StatusLine ok={verify ? verify.ok : null}>
+            {!verify
+              ? t.adminManage.data.restoreTestPending
+              : verify.ok
+                ? t.adminManage.data.restoreTestPassed(
+                    when(verify.at),
+                    users,
+                    accounts,
+                    transactions,
+                  )
+                : t.adminManage.data.restoreTestFailed(when(verify.at))}
+          </StatusLine>
+          <StatusLine ok={offsite ? offsite.ok : null}>
+            {!offsite
+              ? t.adminManage.data.offsiteOff
+              : offsite.ok
+                ? t.adminManage.data.offsiteCopied(when(offsite.at))
+                : t.adminManage.data.offsiteFailed(when(offsite.at))}
+          </StatusLine>
+          {[verify, offsite].map((result, index) =>
+            result && !result.ok && result.detail ? (
+              <pre
+                key={index}
+                className="bg-sunken border-line rounded-ctl overflow-x-auto border p-3 text-[12px] whitespace-pre-wrap"
+              >
+                {result.detail}
+              </pre>
+            ) : null,
+          )}
         </div>
       </Section>
 
@@ -147,6 +181,7 @@ export function BackupsAdmin() {
             <thead>
               <tr>
                 <Th>{t.adminManage.data.made}</Th>
+                <Th>{t.adminManage.data.contents}</Th>
                 <Th>{t.adminManage.data.file}</Th>
                 <Th className="text-right">{t.adminManage.data.size}</Th>
                 <Th className="text-right">
@@ -162,6 +197,11 @@ export function BackupsAdmin() {
                     title={formatDateTime(b.createdAt, locale)}
                   >
                     {formatRelative(b.createdAt, undefined, locale)}
+                  </Td>
+                  <Td className="whitespace-nowrap">
+                    {b.kind === "database"
+                      ? t.adminManage.data.databaseDump
+                      : t.adminManage.data.uploadsArchive}
                   </Td>
                   <Td className="text-ink-2 font-mono text-[12px]">{b.name}</Td>
                   <Td className="figures text-right">
@@ -191,6 +231,8 @@ export function BackupsAdmin() {
               {`docker compose stop app
 docker compose exec -T db pg_restore --clean --if-exists \\
   -U finfolio -d finfolio < backups/finfolio-YYYYMMDD-HHMMSS.dump
+docker compose run --rm --no-deps -T --user root --entrypoint tar app \\
+  -xzf - -C /app/data < backups/finfolio-uploads-YYYYMMDD-HHMMSS.tar.gz
 docker compose start app`}
             </pre>
             <p>{t.adminManage.data.encryptionKeyHelp}</p>

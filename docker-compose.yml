@@ -53,10 +53,11 @@ services:
     ports:
       - "127.0.0.1:${APP_PORT:-3000}:3000"
 
-  # Nightly logical backup into ./backups, kept for BACKUP_RETENTION_DAYS (14). Also runs within a
-  # minute when Admin → Data asks for one (control/run-now), and reports back through control/.
+  # Nightly backup into ./backups, kept for BACKUP_RETENTION_DAYS (14): a database dump, the
+  # uploaded statements when they changed, an optional encrypted off-site copy and a weekly restore
+  # test. Also runs within a minute when Admin → Data asks for one. See docker/backup/backup.sh.
   backup:
-    image: postgres:17-alpine
+    build: ./docker/backup
     restart: unless-stopped
     depends_on:
       db:
@@ -65,42 +66,17 @@ services:
       <<: *db-env
       PGPASSWORD: ${POSTGRES_PASSWORD}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_VERIFY_DAYS: ${BACKUP_VERIFY_DAYS:-7}
+      # Off-site copy: an rclone destination, and the age public key files are encrypted with.
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      RCLONE_CONFIG: /config/rclone/rclone.conf
       # The app container runs as uid 1000 and must be able to read the dumps it offers for download.
       BACKUP_UID: ${BACKUP_UID:-1000}
     volumes:
       - ./backups:/backups
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        mkdir -p /backups/control && chmod 777 /backups/control
-        # A dump interrupted by a restart never finished; do not report it as in progress.
-        rm -f /backups/control/in-progress
-        last=0
-        while true; do
-          now=$$(date +%s)
-          date -u +%Y-%m-%dT%H:%M:%SZ > /backups/control/heartbeat
-          if [ -f /backups/control/run-now ] || [ $$((now - last)) -ge 86400 ]; then
-            # Marked before the request is cleared, so the app always sees one or the other.
-            date -u +%Y-%m-%dT%H:%M:%SZ > /backups/control/in-progress
-            rm -f /backups/control/run-now
-            ts=$$(date +%Y%m%d-%H%M%S)
-            out="/backups/finfolio-$$ts.dump"
-            if pg_dump -h db -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -Fc -f "$$out.partial" 2> /backups/control/last-error; then
-              mv "$$out.partial" "$$out"
-              chown "$$BACKUP_UID:$$BACKUP_UID" "$$out" && chmod 600 "$$out"
-              echo "ok $$(date -u +%Y-%m-%dT%H:%M:%SZ) finfolio-$$ts.dump" > /backups/control/last-run
-              echo "backup $$ts ok"
-            else
-              rm -f "$$out.partial"
-              echo "failed $$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /backups/control/last-run
-              echo "backup $$ts failed"
-            fi
-            rm -f /backups/control/in-progress
-            last=$$now
-            find /backups -name 'finfolio-*.dump' -mtime +"$$BACKUP_RETENTION_DAYS" -delete
-          fi
-          sleep 60
-        done
+      - uploads:/uploads:ro
+      - ${RCLONE_CONFIG_DIR:-./data/rclone}:/config/rclone
 
   # Optional: only started with `docker compose --profile tunnel up`. If a tunnel already runs
   # elsewhere, point its ingress at http://<this-host>:3000 instead.

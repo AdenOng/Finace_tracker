@@ -254,7 +254,9 @@ export const adminOverviewRouter = createTRPCRouter({
       listBackups(),
       backupServiceStatus(),
     ]);
-    const latestBackup = backups.backups[0]?.createdAt;
+    const latestBackup = backups.backups.find(
+      (b) => b.kind === "database",
+    )?.createdAt;
     if (service.lastRun && !service.lastRun.ok) {
       items.push({
         tone: "error",
@@ -279,6 +281,23 @@ export const adminOverviewRouter = createTRPCRouter({
         action: "Open backups",
       });
     }
+
+    if (service.verify && !service.verify.ok)
+      items.push({
+        tone: "error",
+        title: "The newest backup could not be restored in a test",
+        detail: service.verify.detail || undefined,
+        href: "/admin/data",
+        action: "Open backups",
+      });
+    if (service.offsite && !service.offsite.ok)
+      items.push({
+        tone: "warn",
+        title: "The off-site backup copy failed",
+        detail: service.offsite.detail || undefined,
+        href: "/admin/data",
+        action: "Open backups",
+      });
 
     const displayCurrencies = await ctx.db
       .selectDistinct({ code: userSettings.displayCurrency })

@@ -164,6 +164,24 @@ const adminManage = {
     >(" Applying adds {0}, updates {1} and leaves {2} as they are."),
   },
   data: {
+    restoreTestPassed: message<
+      [date: string, users: string, accounts: string, transactions: string]
+    >(
+      "Restore test passed {0}: {1} users, {2} accounts and {3} transactions came back.",
+    ),
+    restoreTestFailed: message<[date: string]>(
+      "Restore test failed {0}. The newest dump may not be usable.",
+    ),
+    restoreTestPending: "No restore test has run yet.",
+    offsiteCopied: message<[date: string]>(
+      "Encrypted off-site copy is up to date, last sent {0}.",
+    ),
+    offsiteFailed: message<[date: string]>("Off-site copy failed {0}."),
+    offsiteOff:
+      "No off-site copy. If this machine is lost, so are these backups. Set BACKUP_REMOTE and BACKUP_AGE_RECIPIENT to send encrypted copies elsewhere.",
+    uploadsArchive: "Statement files",
+    databaseDump: "Database",
+    contents: "Contents",
     backupRequested:
       "Backup requested. The backup service picks it up within a minute.",
     backupServiceUnavailable:
@@ -245,7 +263,7 @@ const adminManage = {
     addTheseDefaults: "Add these defaults?",
     applyPack: "Apply pack",
     backupSchedule: message<[directory: string, days: number]>(
-      "Nightly pg_dump into {0}, kept for {1} days.",
+      "Nightly copy of the database and new statement files into {0}, kept for {1} days.",
     ),
     serviceHeartbeat: message<[time: string]>("Running — last checked in {0}."),
     serviceLastSeen: message<[time: string]>("Not running — last seen {0}."),
