@@ -68,6 +68,27 @@ export const recurringOccurrence = pgTable(
   ],
 );
 
+/** Detected payments the owner does not want suggested as recurring items. */
+export const recurringDismissal = pgTable(
+  "recurring_dismissal",
+  {
+    id: id(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => financialAccount.id, { onDelete: "cascade" }),
+    /** The series key from `src/lib/recurring.ts`. */
+    seriesKey: text("series_key").notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    unique("recurring_dismissal_series_uq").on(t.accountId, t.seriesKey),
+    index("recurring_dismissal_owner_idx").on(t.ownerId),
+  ],
+);
+
 export const cardPaymentAccount = pgTable("card_payment_account", {
   cardAccountId: uuid("card_account_id")
     .primaryKey()

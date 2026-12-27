@@ -1,5 +1,16 @@
 import DecimalJs from "decimal.js";
-import { and, eq, gt, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import {
@@ -11,11 +22,13 @@ import {
   statementPaymentStatus,
 } from "~/lib/cash-flow";
 import { todayIso } from "~/lib/dates";
+import { isPlanned, recurringSeries } from "~/lib/recurring";
 import type { Database } from "~/server/db";
 import {
   cardPaymentAccount,
   cardStatement,
   financialAccount,
+  recurringDismissal,
   recurringOccurrence,
   recurringSchedule,
   transaction,
@@ -352,4 +365,74 @@ export async function loadPlanning(
     bills,
     forecasts,
   };
+}
+
+/** Two yearly payments and some slack; anything older says little about what is still paid. */
+const RECURRING_LOOKBACK_DAYS = 800;
+
+/** Regular payments and income found in the ledger that are neither planned nor dismissed. */
+export async function recurringSuggestions(db: Database, scope: AccessScope) {
+  const today = todayIso();
+  const [accounts, schedules, dismissals, rows] = await Promise.all([
+    db
+      .select({
+        id: financialAccount.id,
+        name: financialAccount.name,
+        type: financialAccount.type,
+      })
+      .from(financialAccount)
+      .where(
+        and(
+          writableBy(scope, financialAccount.ownerId),
+          isNull(financialAccount.archivedAt),
+        ),
+      ),
+    db
+      .select()
+      .from(recurringSchedule)
+      .where(writableBy(scope, recurringSchedule.ownerId)),
+    db
+      .select({ key: recurringDismissal.seriesKey })
+      .from(recurringDismissal)
+      .where(writableBy(scope, recurringDismissal.ownerId)),
+    db
+      .select({
+        id: transaction.id,
+        accountId: transaction.accountId,
+        currency: transaction.currency,
+        postedDate: transaction.postedDate,
+        amount: transaction.amount,
+        merchant: transaction.merchant,
+        description: transaction.description,
+      })
+      .from(transaction)
+      .where(
+        and(
+          writableBy(scope, transaction.ownerId),
+          eq(transaction.isTransfer, false),
+          gte(transaction.postedDate, addDays(today, -RECURRING_LOOKBACK_DAYS)),
+          lte(transaction.postedDate, today),
+        ),
+      ),
+  ]);
+  const accountOf = new Map(accounts.map((a) => [a.id, a]));
+  const dismissed = new Set(dismissals.map((d) => d.key));
+  return recurringSeries(
+    rows.filter((row) => accountOf.has(row.accountId)),
+    today,
+  )
+    .filter(
+      (series) =>
+        !dismissed.has(series.key) &&
+        !schedules.some((schedule) => isPlanned(series, schedule)),
+    )
+    .map(({ transactionIds: _ids, merchantKey: _payee, ...series }) => {
+      const account = accountOf.get(series.accountId)!;
+      return {
+        ...series,
+        accountName: account.name,
+        /** Card payments are forecast through the card's bill, so they cannot be planned twice. */
+        onCard: !isCashFlowAccount(account.type),
+      };
+    });
 }

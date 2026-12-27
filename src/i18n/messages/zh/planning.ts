@@ -150,5 +150,23 @@ const planning: Translation<typeof en> = {
     matchPayment:
       message<[description: string, date: string]>("配对 {0} · {1}"),
   },
+  suggestions: {
+    title: "发现的定期收支",
+    description: "根据你的交易记录识别。添加会继续发生的项目，预测便会计入。",
+    frequencies: {
+      weekly: "每周",
+      monthly: "每月",
+      yearly: "每年",
+    },
+    lastPaid: message<[date: string, count: number]>("最近一次 {0}，共 {1} 次"),
+    about: "约",
+    onCard: "已计入信用卡账单",
+    add: "添加",
+    addLabel: message<[name: string]>("将 {0} 添加为周期性收支"),
+    dismiss: "忽略",
+    dismissLabel: message<[name: string]>("忽略 {0}"),
+    showAll: message<[n: number]>("显示全部 {0} 项"),
+    varies: "每次金额不同，此处为近期平均值。",
+  },
 };
 export default planning;

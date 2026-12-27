@@ -91,6 +91,7 @@ using the same database and encrypted provider credentials. The Compose project 
 | Merchant rules: per-user text matching, automatic categorization and previewed application                                                                                                                    | Done  |
 | Bulk editing: categories, merchant, notes, transfer/cleared status and reviewed deletion                                                                                                                      | Done  |
 | Cash flow: recurring income/bills, reviewed transaction matching, 30/60/90-day forecasts and card statement payment tracking                                                                                  | Done  |
+| Regular payments and income found in your transactions, ready to add to the forecast                                                                                                                          | Done  |
 | Import pipeline: upload → background job → review & dedupe → commit, restart recovery, review reminders                                                                                                       | Done  |
 | CSV import: column mapping with a preview, no AI needed                                                                                                                                                       | Done  |
 | Daily FX conversion, combined net worth and investment account totals                                                                                                                                         | Done  |
@@ -316,6 +317,16 @@ the matched transaction, restore the expected occurrence. Variable-amount paymen
 can be handled by skipping the expectation once the actual amount is recorded.
 Until a suggestion is confirmed, a posted payment and its expectation can both affect
 the estimate; review matches before relying on the forecast.
+
+### Regular payments found for you
+
+**Cash flow → Regular payments found** lists payments and income that keep coming back in your
+transactions: the same payee, account and direction every week, month or year. Monthly payments need
+three occurrences, weekly four and yearly two; a payment that has stopped drops off. Bills with a
+changing amount show their recent average. **Add** opens the recurring-item form filled in, so you can
+correct it before saving, and **Dismiss** hides a payment for good. Card subscriptions are listed for
+information only, because the forecast already counts them in the card's bill. Detection runs on your
+own server with fixed rules; nothing is sent to an AI provider.
 
 ### Is a credit-card bill paid off?
 

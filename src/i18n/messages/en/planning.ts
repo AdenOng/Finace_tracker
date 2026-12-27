@@ -156,5 +156,26 @@ const planning = {
     matchPayment:
       message<[description: string, date: string]>("Match {0} · {1}"),
   },
+  suggestions: {
+    title: "Regular payments found",
+    description:
+      "Spotted in your transactions. Add the ones you expect to keep, and the forecast will include them.",
+    frequencies: {
+      weekly: "Every week",
+      monthly: "Every month",
+      yearly: "Every year",
+    },
+    lastPaid: message<[date: string, count: number]>(
+      "last on {0}, {1} times so far",
+    ),
+    about: "about",
+    onCard: "Included in the card's bill",
+    add: "Add",
+    addLabel: message<[name: string]>("Add {0} as a recurring item"),
+    dismiss: "Dismiss",
+    dismissLabel: message<[name: string]>("Dismiss {0}"),
+    showAll: message<[n: number]>("Show all {0}"),
+    varies: "The amount changes each time, so this is the recent average.",
+  },
 };
 export default planning;

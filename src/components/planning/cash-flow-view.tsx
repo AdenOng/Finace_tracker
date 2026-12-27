@@ -5,6 +5,10 @@ import Decimal from "decimal.js";
 import { useState } from "react";
 import { CardBills } from "~/components/planning/card-bills";
 import { ForecastChart } from "~/components/planning/forecast-chart";
+import {
+  RecurringSuggestions,
+  type Suggestion,
+} from "~/components/planning/recurring-suggestions";
 import { Button } from "~/components/ui/button";
 import { ConfirmButton } from "~/components/ui/confirm-button";
 import { Drawer } from "~/components/ui/dialog";
@@ -56,6 +60,8 @@ export function CashFlowView() {
     "monthly",
   );
   const [direction, setDirection] = useState<Direction>("out");
+  /** A payment found in the ledger that fills in the form. */
+  const [draft, setDraft] = useState<Suggestion | null>(null);
   const error = create.error ?? pause.error ?? remove.error ?? decide.error;
   const busy =
     create.isPending || pause.isPending || remove.isPending || decide.isPending;
@@ -73,6 +79,16 @@ export function CashFlowView() {
       endDate: formText(form, "endDate") || null,
     });
     setAdding(false);
+  }
+
+  function openForm(suggestion: Suggestion | null) {
+    create.reset();
+    setDraft(suggestion);
+    setDirection(
+      suggestion && !suggestion.amount.startsWith("-") ? "in" : "out",
+    );
+    setFrequency(suggestion?.frequency ?? "monthly");
+    setAdding(true);
   }
 
   if (query.error) return <Notice tone="error">{query.error.message}</Notice>;
@@ -106,11 +122,7 @@ export function CashFlowView() {
         actions={
           <Button
             disabled={!cashAccounts.length}
-            onClick={() => {
-              create.reset();
-              setDirection("out");
-              setAdding(true);
-            }}
+            onClick={() => openForm(null)}
           >
             {t.planning.cashFlowView.addRecurringItem}
           </Button>
@@ -368,6 +380,8 @@ export function CashFlowView() {
           )}
         </Section>
 
+        <RecurringSuggestions onAdd={openForm} />
+
         <Section
           title={t.planning.cashFlowView.matchRecordedPayments}
           amounts="cash-flow-occurrences"
@@ -495,6 +509,7 @@ export function CashFlowView() {
                 name="name"
                 required
                 maxLength={120}
+                defaultValue={draft?.name}
                 placeholder={t.planning.cashFlowView.salaryRentSubscriptions}
               />
             </Field>
@@ -502,7 +517,12 @@ export function CashFlowView() {
               label={t.planning.cashFlowView.account}
               htmlFor="schedule-account"
             >
-              <Select id="schedule-account" name="accountId" required>
+              <Select
+                id="schedule-account"
+                name="accountId"
+                defaultValue={draft?.accountId}
+                required
+              >
                 {cashAccounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name} · {a.currency}
@@ -520,11 +540,16 @@ export function CashFlowView() {
             <Field
               label={t.planning.cashFlowView.amountInAccountCurrency}
               htmlFor="schedule-amount"
-              hint={t.planning.cashFlowView.aPositiveAmountUpToFourDecimals}
+              hint={
+                draft?.varies
+                  ? t.planning.suggestions.varies
+                  : t.planning.cashFlowView.aPositiveAmountUpToFourDecimals
+              }
             >
               <Input
                 id="schedule-amount"
                 name="amount"
+                defaultValue={draft?.amount.replace("-", "")}
                 inputMode="decimal"
                 pattern="\d+(\.\d{1,4})?"
                 title={t.planning.cashFlowView.aPositiveAmountUpToFourDecimals}
@@ -561,7 +586,7 @@ export function CashFlowView() {
                 id="schedule-start"
                 name="startDate"
                 type="date"
-                defaultValue={data.today}
+                defaultValue={draft?.nextDate ?? data.today}
                 required
               />
             </Field>

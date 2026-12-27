@@ -19,6 +19,7 @@ import {
   cardPaymentAccount,
   cardStatement,
   financialAccount,
+  recurringDismissal,
   recurringOccurrence,
   recurringSchedule,
   transaction,
@@ -32,7 +33,7 @@ import {
   requireCardBank,
   savePaymentBank,
 } from "~/server/modules/card-bills";
-import { loadPlanning } from "~/server/modules/planning";
+import { loadPlanning, recurringSuggestions } from "~/server/modules/planning";
 import {
   lockAccounts,
   writableTransactions,
@@ -77,6 +78,25 @@ export const planningRouter = createTRPCRouter({
     .query(({ ctx, input }) =>
       loadPlanning(ctx.db, ctx.scope, input?.days ?? 30),
     ),
+
+  /** Regular payments and income found in your transactions, to plan or dismiss. */
+  suggestions: expensiveReadProcedure.query(({ ctx }) =>
+    recurringSuggestions(ctx.db, ctx.scope),
+  ),
+
+  dismissSuggestion: protectedProcedure
+    .input(z.object({ accountId: z.uuid(), key: z.string().min(1).max(1000) }))
+    .mutation(async ({ ctx, input }) => {
+      await requireWritableAccount(ctx.db, ctx.scope, input.accountId);
+      await ctx.db
+        .insert(recurringDismissal)
+        .values({
+          ownerId: ctx.scope.userId,
+          accountId: input.accountId,
+          seriesKey: input.key,
+        })
+        .onConflictDoNothing();
+    }),
 
   createSchedule: protectedProcedure
     .input(

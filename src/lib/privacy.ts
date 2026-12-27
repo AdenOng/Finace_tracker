@@ -26,6 +26,7 @@ export const amountScopes = [
   "card-bills",
   "cash-flow-forecast",
   "cash-flow-schedules",
+  "cash-flow-suggestions",
   "cash-flow-occurrences",
   "spending-summary",
   "spending-trend",
