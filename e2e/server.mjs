@@ -3,7 +3,7 @@ import { cp, stat } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import pg from "pg";
+import postgres from "postgres";
 
 const root = path.resolve(import.meta.dirname, "..");
 const standalone = path.join(root, ".next/standalone");
@@ -26,11 +26,10 @@ if (!/^[a-z0-9_]+_e2e$/.test(name))
   throw new Error("Refusing to recreate a database that is not named …_e2e");
 const admin = new URL(target);
 admin.pathname = "/postgres";
-const client = new pg.Client({ connectionString: admin.href });
-await client.connect();
-await client.query(`drop database if exists "${name}" with (force)`);
-await client.query(`create database "${name}"`);
-await client.end();
+const sql = postgres(admin.href, { max: 1, onnotice: () => undefined });
+await sql.unsafe(`drop database if exists "${name}" with (force)`);
+await sql.unsafe(`create database "${name}"`);
+await sql.end();
 
 process.chdir(standalone);
 await import(pathToFileURL(path.join(standalone, "server.js")).href);
