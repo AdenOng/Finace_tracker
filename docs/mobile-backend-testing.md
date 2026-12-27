@@ -1,6 +1,6 @@
 # Native auth contract and isolated backend testing
 
-The server uses `@better-auth/expo` 1.7.7, matching Better Auth 1.7.7.
+The server uses `@better-auth/expo` 1.7.32, matching Better Auth 1.7.32.
 [Official Expo integration documentation](https://better-auth.com/docs/integrations/expo).
 The plugin's automatic development `exp://` trust is omitted; only `finfolio://`
 is added to Better Auth's normal backend web origin. No CSRF checks are disabled.

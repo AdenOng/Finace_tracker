@@ -12,7 +12,7 @@
     "doctor": "bunx expo-doctor"
   },
   "dependencies": {
-    "@better-auth/expo": "1.7.7",
+    "@better-auth/expo": "1.7.32",
     "@expo/vector-icons": "15.1.1",
     "@react-native-community/datetimepicker": "8.6.0",
     "@react-navigation/bottom-tabs": "^7.0.0",
@@ -22,7 +22,7 @@
     "@trpc/client": "11.19.0",
     "@trpc/react-query": "11.19.0",
     "@trpc/server": "11.19.0",
-    "better-auth": "1.7.7",
+    "better-auth": "1.7.32",
     "decimal.js": "^10.6.0",
     "expo": "~55.0.32",
     "expo-constants": "~55.0.0",
