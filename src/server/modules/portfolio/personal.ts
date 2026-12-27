@@ -6,7 +6,11 @@ import type { Database } from "~/server/db";
 import { financialAccount, institution } from "~/server/db/schema";
 import { type AccessScope, writableBy } from "~/server/lib/access";
 import { consolidateHoldings } from "~/server/modules/portfolio/consolidated";
-import { latestHoldings, ratesInto } from "~/server/modules/portfolio/holdings";
+import {
+  type Holdings,
+  latestHoldings,
+  ratesInto,
+} from "~/server/modules/portfolio/holdings";
 import { displayCurrency } from "~/server/modules/spending/summary";
 
 /** Your investment accounts, archived ones included, by name. */
@@ -30,11 +34,17 @@ export async function investmentAccounts(
   return rows.filter((a) => holdsSecurities(a.type));
 }
 
-/** Current holdings across your open investment accounts, or in one of them. */
+/**
+ * Current holdings across your open investment accounts, or in one of them: each account's latest
+ * entry, unless `adjust` changes them first.
+ */
 export async function personalPortfolio(
   db: Database,
   scope: AccessScope,
   accountId?: string,
+  adjust?: (
+    holdings: Map<string, Holdings>,
+  ) => Promise<ReadonlyMap<string, Holdings>>,
 ) {
   const [all, currency] = await Promise.all([
     investmentAccounts(db, scope),
@@ -46,11 +56,12 @@ export async function personalPortfolio(
       code: "NOT_FOUND",
       message: "Investment account not found",
     });
-  const holdings = await latestHoldings(
+  const recorded = await latestHoldings(
     db,
     scope,
     accounts.map((a) => a.id),
   );
+  const holdings = adjust ? await adjust(recorded) : recorded;
   const { rates, asOf: fxAsOf } = await ratesInto(
     db,
     currency,

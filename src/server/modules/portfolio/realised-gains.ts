@@ -33,17 +33,26 @@ export type SaleResult = {
 
 const sameDayOrder = (type: ListingEvent["type"]) => (type === "sell" ? 1 : 0);
 
+/** What is held once every trade is counted; null where the records do not say. */
+export type HeldNow = {
+  quantity: string | null;
+  /** Total cost, in `currency`. */
+  cost: string | null;
+  currency: string | null;
+};
+
 /**
- * Realised gain of every sale in one listing, by average cost. The broker's own average cost, from
- * the latest entry before a sale, is preferred; otherwise the cost builds up from the purchases on
- * record. A cost is never guessed: a sale of more than was known to be held, or one after a split
- * or a transfer in (which carry no cost), has no gain until an entry records a new average cost.
+ * Follows one listing through its trades and entries: the realised gain of every sale by average
+ * cost, and what is held at the end. The broker's own average cost, from the latest entry before a
+ * sale, is preferred; otherwise the cost builds up from the purchases on record. A cost is never
+ * guessed: a sale of more than was known to be held, or one after a split or a transfer in (which
+ * carry no cost), has no gain until an entry records a new average cost.
  */
-export function realisedGains(
+export function followListing(
   events: ListingEvent[],
   checks: HoldingCheck[],
-): Map<string, SaleResult> {
-  const results = new Map<string, SaleResult>();
+): { sales: Map<string, SaleResult>; held: HeldNow } {
+  const sales = new Map<string, SaleResult>();
   const timeline = [
     ...events.map((event) => ({ day: event.date, order: 0, event })),
     // An entry describes the end of its day, after that day's trades.
@@ -57,31 +66,51 @@ export function realisedGains(
         : 0),
   );
 
-  let quantity = new Decimal(0);
-  let cost = new Decimal(0);
+  // Null means unknown. The quantity can be known without its cost, never the other way around.
+  let quantity: DecimalJs | null = new Decimal(0);
+  let cost: DecimalJs | null = new Decimal(0);
   let currency: string | null = null;
-  let known = true;
   // Before the first entry, purchases may simply not have been imported. Sales worked out from
   // them stand only if that entry agrees with the quantity they lead to.
   let unverified: string[] | null = [];
+  const lose = () => {
+    quantity = null;
+    cost = null;
+  };
+  /** Takes units out with their share of the cost; null when more leave than were held. */
+  const remove = (units: DecimalJs | null) => {
+    if (!units || !quantity || units.gt(quantity)) {
+      lose();
+      return null;
+    }
+    const share: DecimalJs | null = units.isZero()
+      ? new Decimal(0)
+      : (cost?.times(units).div(quantity) ?? null);
+    quantity = quantity.minus(units);
+    // Selling out starts a fresh cost for the next purchase.
+    cost = quantity.isZero()
+      ? new Decimal(0)
+      : share && cost
+        ? cost.minus(share)
+        : null;
+    return share;
+  };
 
   for (const step of timeline) {
     if ("check" in step) {
       const { check } = step;
       const held = new Decimal(check.quantity);
-      const agrees: boolean = known && held.equals(quantity);
+      const agrees: boolean =
+        quantity !== null && cost !== null && held.equals(quantity);
       if (unverified && !agrees) {
-        for (const id of unverified) results.get(id)!.gain = null;
+        for (const id of unverified) sales.get(id)!.gain = null;
       }
       unverified = null;
-      if (check.averageCost !== null || held.isZero()) {
+      if (check.averageCost !== null || held.isZero())
         cost = held.times(check.averageCost ?? 0);
-        known = true;
-        currency = held.isZero() ? null : check.currency;
-      } else {
-        known = agrees && currency === check.currency;
-      }
+      else if (!agrees || currency !== check.currency) cost = null;
       quantity = held;
+      currency = held.isZero() ? null : check.currency;
       continue;
     }
 
@@ -89,64 +118,61 @@ export function realisedGains(
     const units = event.quantity ? new Decimal(event.quantity).abs() : null;
     switch (event.type) {
       case "buy": {
-        if (!units || (currency !== null && currency !== event.currency)) {
-          known = false;
+        if (!units) {
+          lose();
           break;
         }
-        currency = event.currency;
-        quantity = quantity.plus(units);
         const paid = new Decimal(event.amount).abs();
-        cost = cost.plus(
-          paid.isZero() && event.price
-            ? units.times(event.price).plus(event.fees ?? 0)
-            : paid,
-        );
+        cost =
+          currency !== null && currency !== event.currency
+            ? null
+            : (cost?.plus(
+                paid.isZero() && event.price
+                  ? units.times(event.price).plus(event.fees ?? 0)
+                  : paid,
+              ) ?? null);
+        quantity = quantity?.plus(units) ?? null;
+        currency ??= event.currency;
         break;
       }
       case "sell": {
-        if (!known || !units?.gt(0) || units.gt(quantity)) {
-          results.set(event.id, { currency: event.currency, gain: null });
-          known = false;
-          break;
-        }
-        const sold = cost.times(units).div(quantity);
         const comparable = currency === event.currency;
-        results.set(event.id, {
+        const sold = remove(units?.gt(0) ? units : null);
+        sales.set(event.id, {
           currency: event.currency,
-          gain: comparable
-            ? {
-                amount: new Decimal(event.amount)
-                  .minus(sold)
-                  .toDecimalPlaces(4)
-                  .toFixed(),
-                cost: sold.toDecimalPlaces(4).toFixed(),
-              }
-            : null,
+          gain:
+            comparable && sold
+              ? {
+                  amount: new Decimal(event.amount)
+                    .minus(sold)
+                    .toDecimalPlaces(4)
+                    .toFixed(),
+                  cost: sold.toDecimalPlaces(4).toFixed(),
+                }
+              : null,
         });
-        if (comparable) unverified?.push(event.id);
-        quantity = quantity.minus(units);
-        cost = quantity.isZero() ? new Decimal(0) : cost.minus(sold);
-        if (quantity.isZero()) currency = null;
+        if (comparable && sold) unverified?.push(event.id);
+        if (quantity?.isZero()) currency = null;
         break;
       }
       case "transfer_out":
-        if (!known || !units || units.gt(quantity)) {
-          known = false;
-          break;
-        }
-        if (!units.isZero()) {
-          cost = cost.minus(cost.times(units).div(quantity));
-          quantity = quantity.minus(units);
-          if (quantity.isZero()) currency = null;
-        }
+        remove(units);
+        if (quantity?.isZero()) currency = null;
         break;
       case "split":
       case "transfer_in":
       case "other":
         // Statements print these in too many ways to know the new quantity or its cost.
-        if (event.type === "split" || units?.gt(0)) known = false;
+        if (event.type === "split" || units?.gt(0)) lose();
         break;
     }
   }
-  return results;
+  return {
+    sales,
+    held: {
+      quantity: quantity?.toFixed() ?? null,
+      cost: cost?.toFixed() ?? null,
+      currency,
+    },
+  };
 }

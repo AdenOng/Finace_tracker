@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
+import { eq } from "drizzle-orm";
+
 import * as schema from "../src/server/db/schema";
 import {
+  followListing,
   type HoldingCheck,
   type ListingEvent,
-  realisedGains,
 } from "../src/server/modules/portfolio/realised-gains";
 import {
   alice,
@@ -40,7 +42,7 @@ const check = (
   averageCost: string | null,
 ): HoldingCheck => ({ asOf, quantity, averageCost, currency: "USD" });
 const gains = (events: ListingEvent[], checks: HoldingCheck[] = []) => {
-  const results = realisedGains(events, checks);
+  const results = followListing(events, checks).sales;
   return events
     .filter((e) => e.type === "sell")
     .map((e) => results.get(e.id)!.gain?.amount ?? null);
@@ -140,6 +142,15 @@ describe("realised gains", () => {
         event("sell", "2026-03-05", "6", "900"),
       ]),
     ).toEqual(["300"]);
+  });
+
+  test("an entry without the listing says it was no longer held", () => {
+    expect(
+      gains(
+        [event("sell", "2026-03-05", "4", "600")],
+        [check("2026-01-31", "10", "100"), check("2026-02-28", "0", null)],
+      ),
+    ).toEqual([null]);
   });
 
   test("selling out starts a fresh cost for the next purchase", () => {
@@ -300,6 +311,75 @@ describe("activity and returns", () => {
     expect(
       await alice.investments.returns({ accountId: account.id }),
     ).toMatchObject({ unrealised: null, realised: "150", total: "168" });
+  });
+
+  test("what is held now follows the trades made after the latest entry", async () => {
+    await db
+      .update(schema.financialAccount)
+      .set({ currency: "SGD" })
+      .where(eq(schema.financialAccount.ownerId, "alice"));
+    const account = await alice.accounts.create(broker);
+    const sgd = { ...position, currency: "SGD" };
+    await alice.portfolio.recordSnapshot({
+      accountId: account.id,
+      asOf: "2026-06-30",
+      positions: [
+        { ...sgd, quantity: "3" },
+        { ...sgd, symbol: "SPLT", quantity: "10" },
+      ],
+      cash: [],
+    });
+    const listings = await db.select().from(schema.security);
+    const idOf = (symbol: string) =>
+      listings.find((l) => l.symbol === symbol)!.id;
+    const trade = (
+      values: Partial<typeof schema.investmentTransaction.$inferInsert>,
+    ) =>
+      activity("alice", account.id, {
+        tradeDate: "2026-07-05",
+        currency: "SGD",
+        securityId: idOf("ACME"),
+        ...values,
+      });
+    const held = async () => {
+      const r = await alice.investments.returns();
+      return [r.unrealised, r.realised, r.holdings, r.holdingsWithoutGain];
+    };
+    // 3 at 50 each and 10 at 50 each.
+    expect(await held()).toEqual(["650", "0", 2, 0]);
+    // On the entry's own day a trade is already part of the entry.
+    await trade({
+      type: "sell",
+      quantity: "1",
+      amount: "140",
+      tradeDate: "2026-06-30",
+    });
+    expect((await held())[0]).toBe("650");
+    // 1 of the 3 is sold later: 2 are left.
+    await trade({ type: "sell", quantity: "1", amount: "150" });
+    expect((await held())[0]).toBe("600");
+    // One more bought at 130: 3 held for 330, worth 450.
+    await trade({ quantity: "1", amount: "-130", tradeDate: "2026-07-06" });
+    expect((await held())[0]).toBe("620");
+    // A split leaves the number held unknown, so that gain is no longer counted.
+    await trade({ type: "split", quantity: "10", securityId: idOf("SPLT") });
+    expect(await held()).toEqual(["120", "50", 2, 1]);
+    // Bought since the entry, so there is no price for it yet.
+    const [added] = await db
+      .insert(schema.security)
+      .values({ symbol: "NEWCO", assetClass: "stock", currency: "SGD" })
+      .returning();
+    await trade({ quantity: "5", amount: "-500", securityId: added!.id });
+    expect(await held()).toEqual(["120", "50", 3, 2]);
+    // Sold out again: neither held nor waiting for a price.
+    await trade({
+      type: "sell",
+      quantity: "5",
+      amount: "600",
+      securityId: added!.id,
+      tradeDate: "2026-07-07",
+    });
+    expect(await held()).toEqual(["120", "150", 2, 1]);
   });
 
   test("activity stays with its owner, even when the account is shared", async () => {

@@ -1,3 +1,4 @@
+import Decimal from "decimal.js";
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 
 import type { Database } from "~/server/db";
@@ -11,20 +12,26 @@ import {
 } from "~/server/db/schema";
 import { type AccessScope, writableBy } from "~/server/lib/access";
 import { requireWritableAccount } from "~/server/modules/accounts/ownership";
-import { ratesInto } from "~/server/modules/portfolio/holdings";
+import {
+  hasSnapshotEntries,
+  type Holdings,
+  ratesInto,
+} from "~/server/modules/portfolio/holdings";
 import {
   investmentAccounts,
   personalPortfolio,
 } from "~/server/modules/portfolio/personal";
 import {
+  followListing,
+  type HeldNow,
   type HoldingCheck,
-  realisedGains,
   type ListingEvent,
   type SaleResult,
 } from "~/server/modules/portfolio/realised-gains";
 import {
   type Amount,
   convertAmounts,
+  scaleValue,
 } from "~/server/modules/portfolio/valuation";
 import { displayCurrency } from "~/server/modules/spending/summary";
 
@@ -53,15 +60,30 @@ const printedSymbol = sql<
   string | null
 >`(select ${stagedRow.data}->>'symbol' from ${stagedRow} where ${stagedRow.committedRecordId} = ${investmentTransaction.id} and ${stagedRow.kind} = 'investment_transaction' limit 1)`;
 
-/** Realised gains of every sale in the given accounts, by transaction id. */
-async function saleResults(
+const unlinked = (listing: string) => listing.startsWith("printed:");
+
+/** A listing traded after its account's latest entry, so that entry no longer describes it. */
+type MovedListing = {
+  accountId: string;
+  /** The security, or `printed:…` when the trades only name a symbol it cannot be told from. */
+  listing: string;
+  symbol: string | null;
+  held: HeldNow;
+};
+
+/**
+ * Follows every listing in the given accounts: the realised gain of each sale, by transaction id,
+ * and what later trades have changed since each account's latest entry.
+ */
+async function listingHistory(
   db: Database,
   scope: AccessScope,
   accountIds: string[],
 ) {
-  const results = new Map<string, SaleResult>();
-  if (accountIds.length === 0) return results;
-  const [events, positions] = await Promise.all([
+  const sales = new Map<string, SaleResult>();
+  const moved: MovedListing[] = [];
+  if (accountIds.length === 0) return { sales, moved };
+  const [events, snapshots, positions] = await Promise.all([
     db
       .select({
         id: investmentTransaction.id,
@@ -99,11 +121,30 @@ async function saleResults(
         asc(investmentTransaction.createdAt),
         asc(investmentTransaction.id),
       ),
+    // Cash-only entries count too: they say that no securities were held.
+    db
+      .select({
+        id: accountSnapshot.id,
+        accountId: accountSnapshot.accountId,
+        asOf: accountSnapshot.asOf,
+      })
+      .from(accountSnapshot)
+      .where(
+        and(
+          writableBy(scope, accountSnapshot.ownerId),
+          inArray(accountSnapshot.accountId, accountIds),
+          hasSnapshotEntries(db),
+        ),
+      )
+      .orderBy(
+        asc(accountSnapshot.asOf),
+        asc(accountSnapshot.createdAt),
+        asc(accountSnapshot.id),
+      ),
     db
       .select({
         accountId: accountSnapshot.accountId,
         snapshotId: accountSnapshot.id,
-        asOf: accountSnapshot.asOf,
         securityId: position.securityId,
         symbol: security.symbol,
         currency: security.currency,
@@ -118,13 +159,13 @@ async function saleResults(
           writableBy(scope, accountSnapshot.ownerId),
           inArray(accountSnapshot.accountId, accountIds),
         ),
-      )
-      .orderBy(asc(accountSnapshot.asOf), asc(accountSnapshot.createdAt)),
+      ),
   ]);
 
   for (const accountId of accountIds) {
     const trades = events.filter((e) => e.accountId === accountId);
-    if (!trades.some((e) => e.type === "sell")) continue;
+    const recordedDays = snapshots.filter((s) => s.accountId === accountId);
+    const latestEntry = recordedDays.at(-1)?.asOf;
     const entries = positions.filter((p) => p.accountId === accountId);
     // A symbol alone names a listing when this account has only ever held one with it.
     const listings = new Map<string, Set<string>>();
@@ -136,7 +177,7 @@ async function saleResults(
         (listings.get(symbol) ?? new Set()).add(row.securityId),
       );
     }
-    const groups = new Map<string, ListingEvent[]>();
+    const groups = new Map<string, typeof trades>();
     for (const trade of trades) {
       const known = trade.symbol ? listings.get(trade.symbol) : undefined;
       const listing =
@@ -146,17 +187,16 @@ async function saleResults(
           : `printed:${trade.symbol ?? trade.id}`);
       groups.set(listing, [...(groups.get(listing) ?? []), trade]);
     }
-    const snapshots = new Map(entries.map((p) => [p.snapshotId, p.asOf]));
     for (const [listing, list] of groups) {
       const recorded = new Map(
         entries
           .filter((p) => p.securityId === listing)
           .map((p) => [p.snapshotId, p]),
       );
-      const checks: HoldingCheck[] = listing.startsWith("printed:")
+      const checks: HoldingCheck[] = unlinked(listing)
         ? []
-        : [...snapshots].map(([snapshotId, asOf]) => {
-            const row = recorded.get(snapshotId);
+        : recordedDays.map(({ id, asOf }) => {
+            const row = recorded.get(id);
             return {
               asOf,
               quantity: row?.quantity ?? "0",
@@ -164,11 +204,95 @@ async function saleResults(
               currency: row?.currency ?? "",
             };
           });
-      for (const [id, result] of realisedGains(list, checks))
-        results.set(id, result);
+      const result = followListing(list, checks);
+      for (const [id, sale] of result.sales) sales.set(id, sale);
+      if (latestEntry && list.at(-1)!.date > latestEntry)
+        moved.push({
+          accountId,
+          listing,
+          symbol: list.at(-1)!.symbol,
+          held: result.held,
+        });
     }
   }
-  return results;
+  return { sales, moved };
+}
+
+/**
+ * The latest entries brought up to date with the trades made after them, so that a sale is not
+ * counted both as realised and as still held. Values follow the quantity at the entry's price or
+ * the current quote. What the records cannot settle keeps its place without a cost, so it is
+ * reported as not counted rather than guessed.
+ */
+function afterLaterTrades(
+  holdings: ReadonlyMap<string, Holdings>,
+  moved: MovedListing[],
+) {
+  type Position = Holdings["positions"][number];
+  /** An unlinked trade may be of any holding with its symbol. */
+  const concerns = (m: MovedListing, p: Position) =>
+    unlinked(m.listing)
+      ? m.symbol === p.symbol.toUpperCase()
+      : m.listing === p.securityId;
+  const update = (p: Position, changes: MovedListing[]): Position | null => {
+    const about = changes.filter((m) => concerns(m, p));
+    if (about.length === 0) return p;
+    const { quantity, cost, currency } = about[0]!.held;
+    if (about.some((m) => unlinked(m.listing)) || quantity === null)
+      return { ...p, averageCost: null };
+    if (new Decimal(quantity).isZero()) return null;
+    const value = p.value && scaleValue(p.value.amount, p.quantity, quantity);
+    return {
+      ...p,
+      quantity,
+      averageCost:
+        cost !== null && currency === p.currency
+          ? scaleValue(cost, quantity, "1")
+          : null,
+      value: value ? { ...p.value!, amount: value } : null,
+    };
+  };
+  /** Bought since the entry, which therefore has no price for it. */
+  const bought = ({ listing, symbol, held }: MovedListing): Position[] =>
+    held.currency && held.quantity && new Decimal(held.quantity).gt(0)
+      ? [
+          {
+            id: listing,
+            securityId: listing,
+            symbol: symbol ?? "",
+            exchange: "",
+            name: null,
+            assetClass: "other",
+            currency: held.currency,
+            quantity: held.quantity,
+            averageCost: null,
+            statementPrice: null,
+            statementValue: null,
+            quotedAt: null,
+            implausibleQuote: false,
+            value: null,
+            dayChange: null,
+          },
+        ]
+      : [];
+  return new Map(
+    [...holdings].map(([accountId, entry]) => {
+      const changes = moved.filter((m) => m.accountId === accountId);
+      const added = changes.filter(
+        (m) => !entry.positions.some((p) => concerns(m, p)),
+      );
+      return [
+        accountId,
+        {
+          ...entry,
+          positions: [
+            ...entry.positions.flatMap((p) => update(p, changes) ?? []),
+            ...added.flatMap(bought),
+          ],
+        },
+      ];
+    }),
+  );
 }
 
 /** One page of your investment activity, newest first, with the realised gain of each sale. */
@@ -243,7 +367,7 @@ export async function investmentActivity(
     .limit(input.limit + 1);
   const page = rows.slice(0, input.limit);
   const last = page.at(-1);
-  const sales = await saleResults(db, scope, [
+  const { sales } = await listingHistory(db, scope, [
     ...new Set(page.filter((r) => r.type === "sell").map((r) => r.accountId)),
   ]);
   return {
@@ -261,7 +385,7 @@ export async function investmentActivity(
 
 /**
  * What investing has returned: realised gains, dividends, interest and separate charges by year,
- * plus the unrealised gain on what is held now. Everything is converted at the latest rates;
+ * plus the unrealised gain on what is still held. Everything is converted at the latest rates;
  * whatever cannot be worked out is counted, never filled in.
  */
 export async function investmentReturns(
@@ -276,7 +400,8 @@ export async function investmentReturns(
   const ids = selected.map((a) => a.id);
   const open = selected.filter((a) => !a.archivedAt);
   const year = sql<string>`to_char(${investmentTransaction.tradeDate}, 'YYYY')`;
-  const [flows, sales, saleDates, portfolio, currency] = await Promise.all([
+  const history = listingHistory(db, scope, ids);
+  const [flows, { sales }, saleDates, portfolio, currency] = await Promise.all([
     ids.length
       ? db
           .select({
@@ -300,7 +425,7 @@ export async function investmentReturns(
             investmentTransaction.currency,
           )
       : [],
-    saleResults(db, scope, ids),
+    history,
     ids.length
       ? db
           .select({ id: investmentTransaction.id, year })
@@ -313,7 +438,11 @@ export async function investmentReturns(
             ),
           )
       : [],
-    open.length ? personalPortfolio(db, scope, accountId) : null,
+    open.length
+      ? personalPortfolio(db, scope, accountId, async (holdings) =>
+          afterLaterTrades(holdings, (await history).moved),
+        )
+      : null,
     displayCurrency(db, { userId: scope.userId }),
   ]);
   const { rates, asOf: fxAsOf } = await ratesInto(

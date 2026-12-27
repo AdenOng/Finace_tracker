@@ -40,6 +40,14 @@ export function valuePosition(input: {
   return null;
 }
 
+/** What `units` are worth when `quantity` units are worth `value`; null for a quantity of zero. */
+export function scaleValue(value: string, quantity: string, units: string) {
+  const held = new Decimal(quantity);
+  return held.isZero()
+    ? null
+    : new Decimal(value).times(units).div(held).toFixed();
+}
+
 /** The per-unit price a statement recorded, from its price or its value. */
 export function statementUnitPrice(input: {
   quantity: string;
