@@ -5,6 +5,7 @@ import { createCallerFactory, createTRPCRouter } from "~/server/api/trpc";
 import { accountsRouter } from "./routers/accounts";
 import { adminRouter } from "./routers/admin";
 import { catalogRouter } from "./routers/catalog";
+import { investmentsRouter } from "./routers/investments";
 import { portfolioRouter } from "./routers/portfolio";
 import { settingsRouter } from "./routers/settings";
 import { spendingRouter } from "./routers/spending";
@@ -20,6 +21,7 @@ export const appRouter = createTRPCRouter({
   settings: settingsRouter,
   accounts: accountsRouter,
   portfolio: portfolioRouter,
+  investments: investmentsRouter,
   spending: spendingRouter,
   transfers: transfersRouter,
   merchantRules: merchantRulesRouter,

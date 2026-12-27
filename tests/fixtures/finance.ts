@@ -26,6 +26,8 @@ export const { planningRouter } =
   await import("../../src/server/api/routers/planning");
 export const { portfolioRouter } =
   await import("../../src/server/api/routers/portfolio");
+export const { investmentsRouter } =
+  await import("../../src/server/api/routers/investments");
 export const { transfersRouter } =
   await import("../../src/server/api/routers/transfers");
 export const { spendingRouter } =
@@ -92,6 +94,7 @@ export const callers = (id: string) => ({
   workspaces: workspacesRouter.createCaller(contextFor(id)),
   accounts: accountsRouter.createCaller(contextFor(id)),
   portfolio: portfolioRouter.createCaller(contextFor(id)),
+  investments: investmentsRouter.createCaller(contextFor(id)),
   spending: spendingRouter.createCaller(contextFor(id)),
   transfers: transfersRouter.createCaller(contextFor(id)),
   rules: merchantRulesRouter.createCaller(contextFor(id)),

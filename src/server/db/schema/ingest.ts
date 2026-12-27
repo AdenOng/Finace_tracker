@@ -140,5 +140,9 @@ export const stagedRow = pgTable(
     committedRecordId: uuid("committed_record_id"),
     ...timestamps(),
   },
-  (t) => [index("staged_row_job_idx").on(t.jobId)],
+  (t) => [
+    index("staged_row_job_idx").on(t.jobId),
+    // Finds the reviewed row a saved record came from.
+    index("staged_row_committed_idx").on(t.committedRecordId),
+  ],
 );

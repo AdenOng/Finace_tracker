@@ -118,6 +118,7 @@ test("set up, import a statement, review it, save it and budget for it", async (
       "/",
       "/accounts",
       "/portfolio",
+      "/portfolio/activity",
       "/cash-flow",
       "/workspaces",
       "/settings",

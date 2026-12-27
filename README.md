@@ -83,6 +83,7 @@ using the same database and encrypted provider credentials. The Compose project 
 | Extraction: PDF text layer, scanned-PDF rasterising, admin playground                                                                                                                                         | Done  |
 | Accounts: bank, card, brokerage, wallet, CPF and SRS accounts; archive instead of delete when in use                                                                                                          | Done  |
 | Portfolio: manual balance and holdings entries, net worth in the display currency                                                                                                                             | Done  |
+| Investment activity and returns: every trade and dividend, realised gains by average cost, dividends per year                                                                                                 | Done  |
 | Net-worth history: daily figures, an estimate at past market prices backfilled a year before the first entry, filterable by group                                                                             | Done  |
 | Spending: manual transactions, monthly summary by category, transfers excluded, search and CSV export                                                                                                         | Done  |
 | Spending trends by month and category, monthly budgets                                                                                                                                                        | Done  |
@@ -175,6 +176,21 @@ breakdown. The settings gear changes the display currency across portfolio total
 prices, exchange rates and account entries are labelled; incomplete portfolios have no allocation
 percentages. Bank/card accounts and archived investment accounts are excluded. Restore an
 archived broker under **Accounts → Archived** to include its holdings again.
+
+### Investment activity and returns
+
+**Portfolio → Activity and returns** lists every trade, dividend, interest payment, transfer and
+charge from your imported statements, and adds up what they have returned:
+
+- **Realised gain** compares each sale with its average cost, trading fees included. The average cost
+  in the latest entry before the sale is used when there is one; otherwise it builds up from the
+  purchases on record. A sale whose cost is not on record (for example a holding bought before your
+  first statement, or one after a split or a transfer in) is counted as left out, never guessed.
+- **Overall return** is unrealised gain + realised gain + dividends and interest − fees and tax
+  charged separately. It is an amount, not a yearly percentage.
+- Other currencies are converted at the latest exchange rate, not the rate on each day.
+- Archived accounts keep counting towards past gains and income. The page is private to you and is
+  not shown to workspace members.
 
 ### Adding and correcting holdings
 

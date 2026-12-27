@@ -148,6 +148,13 @@
       "when": 1798379443998,
       "tag": "0020_csv_mapping",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798380469951,
+      "tag": "0021_activity_index",
+      "breakpoints": true
     }
   ]
 }

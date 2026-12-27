@@ -8,19 +8,13 @@ import {
   expensiveReadProcedure,
   protectedProcedure,
 } from "~/server/api/trpc";
-import {
-  financialAccount,
-  institution,
-  userSettings,
-  accountSnapshot,
-} from "~/server/db/schema";
+import { financialAccount, accountSnapshot } from "~/server/db/schema";
 import {
   readableAccount,
   resolveWorkspaceScope,
   writableBy,
   type AccessScope,
 } from "~/server/lib/access";
-import { holdsSecurities } from "~/lib/accounts";
 import { requireWritableAccount } from "~/server/modules/accounts/ownership";
 import {
   lockAccounts,
@@ -29,14 +23,13 @@ import {
 import {
   hasSnapshotEntries,
   latestHoldings,
-  ratesInto,
   snapshotDetails,
 } from "~/server/modules/portfolio/holdings";
 import {
   snapshotInput,
   writeSnapshot,
 } from "~/server/modules/portfolio/snapshots";
-import { consolidateHoldings } from "~/server/modules/portfolio/consolidated";
+import { personalPortfolio } from "~/server/modules/portfolio/personal";
 import { refreshQuotes } from "~/server/modules/portfolio/market-health";
 import { netWorthHistory } from "~/server/modules/portfolio/history";
 import { computeNetWorth } from "~/server/modules/portfolio/net-worth";
@@ -83,64 +76,9 @@ export const portfolioRouter = createTRPCRouter({
   /** Personal view of current holdings across active investment accounts. */
   consolidated: protectedProcedure
     .input(z.object({ accountId: z.uuid().optional() }).optional())
-    .query(async ({ ctx, input }) => {
-      const [rows, settings] = await Promise.all([
-        ctx.db
-          .select({
-            id: financialAccount.id,
-            name: financialAccount.name,
-            type: financialAccount.type,
-            archivedAt: financialAccount.archivedAt,
-            institutionName: institution.name,
-            institutionKey: institution.key,
-          })
-          .from(financialAccount)
-          .leftJoin(
-            institution,
-            eq(institution.id, financialAccount.institutionId),
-          )
-          .where(writableBy(ctx.scope, financialAccount.ownerId))
-          .orderBy(financialAccount.name),
-        ctx.db
-          .select({ currency: userSettings.displayCurrency })
-          .from(userSettings)
-          .where(eq(userSettings.userId, ctx.scope.userId))
-          .limit(1),
-      ]);
-      const investmentAccounts = rows.filter((a) => holdsSecurities(a.type));
-      const accounts = investmentAccounts.filter((a) => !a.archivedAt);
-      if (input?.accountId && !accounts.some((a) => a.id === input.accountId))
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Investment account not found",
-        });
-      const currency = settings[0]?.currency ?? "SGD";
-      const holdings = await latestHoldings(
-        ctx.db,
-        ctx.scope,
-        accounts.map((a) => a.id),
-      );
-      const { rates, asOf: fxAsOf } = await ratesInto(
-        ctx.db,
-        currency,
-        // Costs stay in the listing's currency even when a quote values it in another.
-        [...holdings.values()].flatMap((h) => [
-          ...h.totals.map((t) => t.currency),
-          ...h.positions.map((p) => p.currency),
-        ]),
-      );
-      return {
-        ...consolidateHoldings(
-          accounts,
-          holdings,
-          currency,
-          rates,
-          input?.accountId,
-        ),
-        fxAsOf,
-        archivedCount: investmentAccounts.filter((a) => a.archivedAt).length,
-      };
-    }),
+    .query(({ ctx, input }) =>
+      personalPortfolio(ctx.db, ctx.scope, input?.accountId),
+    ),
   history: protectedProcedure
     .input(z.object({ accountId: z.uuid(), cursor: z.uuid().optional() }))
     .query(async ({ ctx, input }) => {

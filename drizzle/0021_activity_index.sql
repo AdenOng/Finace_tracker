@@ -1,0 +1,1 @@
+CREATE INDEX "staged_row_committed_idx" ON "staged_row" USING btree ("committed_record_id");

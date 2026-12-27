@@ -42,6 +42,9 @@ const amount = (value: string | null, currency: string, t: Messages) =>
 const link =
   "font-semibold underline decoration-current/30 underline-offset-4 hover:decoration-current";
 
+const pageLink =
+  "text-ink-2 hover:text-ink inline-flex min-h-10 items-center gap-1 text-sm font-semibold";
+
 const signedPercent = (percent: string) => {
   const value = new Decimal(percent);
   return `${value.isZero() ? "" : value.isPositive() ? "+" : "−"}${value.abs().toFixed(1)}%`;
@@ -161,13 +164,16 @@ export function ConsolidatedPortfolio({
           t.portfolio.consolidated.everyHoldingAcrossYourBrokersAddedUp
         }
         actions={
-          <Link
-            href="/accounts"
-            className="text-ink-2 hover:text-ink inline-flex min-h-10 items-center gap-1 text-sm font-semibold"
-          >
-            {t.portfolio.consolidated.manageAccounts}
-            <ArrowUpRight className="size-4" />
-          </Link>
+          <div className="flex flex-wrap gap-x-5">
+            <Link href="/portfolio/activity" className={pageLink}>
+              {t.portfolio.activity.title}
+              <ArrowUpRight className="size-4" />
+            </Link>
+            <Link href="/accounts" className={pageLink}>
+              {t.portfolio.consolidated.manageAccounts}
+              <ArrowUpRight className="size-4" />
+            </Link>
+          </div>
         }
       />
       {query.error ? <Notice tone="error">{query.error.message}</Notice> : null}
