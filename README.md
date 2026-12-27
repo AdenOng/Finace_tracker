@@ -636,11 +636,26 @@ src/
 | `bun run db:studio`      | Drizzle Studio                                                        |
 | `bun run check`          | ESLint + TypeScript                                                   |
 | `bun run test`           | Security and behavior regression tests (no live database or AI calls) |
+| `bun run e2e`            | Browser test of the production build (see below)                      |
 | `bun run format:check`   | Check formatting of the active application                            |
 | `bun audit`              | Audit the installed dependency versions                               |
 
 If a Bun launcher substitutes Bun for Node and Next.js build workers fail, run
 `node node_modules/next/dist/bin/next build` with Node 22. Docker already runs Next.js on Node.
+
+The browser test signs up, imports a CSV statement, reviews and saves it, then opens every main page
+and fails on any browser error. It **drops and recreates its database on every run**, so it only
+accepts one whose name ends in `_e2e`:
+
+```bash
+docker run -d --rm --name finfolio-e2e -p 127.0.0.1:5544:5432 -e POSTGRES_PASSWORD=postgres postgres:17-alpine
+bun run build
+E2E_DATABASE_URL=postgresql://postgres:postgres@localhost:5544/finfolio_e2e E2E_CHANNEL=chrome bun run e2e
+docker stop finfolio-e2e
+```
+
+`E2E_CHANNEL=chrome` uses the Chrome you already have; without it, run
+`bun x playwright install chromium` first.
 
 See [architecture and maintenance](docs/architecture.md) for module boundaries and verification.
 

@@ -20,6 +20,7 @@
     "db:seed": "bun src/server/db/seed/run.ts",
     "db:migrate:run": "bun src/server/db/migrate.ts",
     "test": "bun test --preload ./tests/setup.ts ./tests",
+    "e2e": "playwright test",
     "mobile:install": "bun install --cwd mobile --frozen-lockfile",
     "mobile:start": "bun run --cwd mobile start",
     "mobile:check": "bun run --cwd mobile typecheck",
@@ -62,6 +63,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
     "@eslint/eslintrc": "^3.3.1",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.0.15",
     "@types/bun": "^1.4.2",
     "@types/node": "^20.14.10",

@@ -15,8 +15,7 @@ jobs:
           node-version: 22
       - run: bun install --frozen-lockfile
       - run: bun run mobile:install
-      - run: bun run check
-      - run: bun run test
+      # Web lint, types and tests run in web.yml.
       - run: bun run mobile:check
       - run: bun run mobile:test
       - run: bun run mobile:export

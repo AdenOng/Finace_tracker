@@ -25,6 +25,9 @@ statements
 imports
 exports
 tests
+e2e
+playwright.config.ts
+test-results
 docs
 scripts/mobile-test-server.ts
 .tmp
